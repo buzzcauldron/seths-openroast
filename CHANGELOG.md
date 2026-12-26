@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0-beta.2] - 2026-12-26
+
+### Changed
+- Python 3.10 or newer is required. On macOS, 2.1.0-beta.1 could not be
+  installed with Python 3.9 because of a Bluetooth dependency.
+
 ## [2.1.0-beta.1] - 2026-12-26
 
 Beta because SR900 support has only been tested against a simulated roaster.

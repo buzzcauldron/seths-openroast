@@ -27,7 +27,7 @@ Then open http://localhost:6080/vnc.html?autoconnect=1&resize=scale
 Run it natively
 ---------------
 
-Needs Python 3.9 or newer::
+Needs Python 3.10 or newer (the one that comes with macOS is too old)::
 
     python3 -m venv venv
     venv/bin/pip install .
