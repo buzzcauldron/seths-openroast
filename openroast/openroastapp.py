@@ -131,7 +131,14 @@ class OpenroastApp(object):
     # return os.path.dirname(path)
 
 
+def log_exception(*exc_info):
+    logging.error('Unexpected error', exc_info=exc_info)
+
+
 def main():
+    # With its default hook PyQt ends the program on any error in a callback.
+    # That must not happen during a roast: the roaster would be left alone.
+    sys.excepthook = log_exception
     #os.chdir(get_script_dir())
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     if sys.platform != 'win32':

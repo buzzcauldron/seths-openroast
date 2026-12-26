@@ -117,7 +117,7 @@ class RoastGraphWidget():
         self.tempLine.set_data(self.graphXValueList, self.graphYValueList)
         self.rorLine.set_data(self.graphXValueList, self.rorValueList)
         # Sensible ranges while empty or nearly flat, growing with the data.
-        temps = self.graphYValueList or [150, 450]
+        temps = [t for t in self.graphYValueList if t == t] or [150, 450]
         rors = [r for r in self.rorValueList if r == r]
         span = max(self.graphXValueList[-1:] + [60])
         self.graphAxes.set_xlim(0, span)
@@ -172,8 +172,9 @@ class RoastGraphWidget():
         outfile.write("Seconds,Temperature,Smoothed,RoR\n")
         for sec, raw, smooth, ror in zip(self.graphXValueList,
                 self.rawValueList, self.graphYValueList, self.rorValueList):
-            outfile.write("{0},{1},{2:.2f},{3}\n".format(
-                sec - self.graphXValueList[0], raw, smooth,
+            outfile.write("{0},{1},{2},{3}\n".format(
+                sec - self.graphXValueList[0], raw,
+                "" if smooth != smooth else "%.2f" % smooth,
                 "" if ror != ror else "%.2f" % ror))
 
     def save_roast_graph_csv(self):

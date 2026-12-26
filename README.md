@@ -85,7 +85,9 @@ On macOS and Windows, or with an SR900, install Openroast as described above.
 temperature control has not been tuned on a real SR900 and may overshoot.
 
 - **Bluetooth:** macOS asks for permission the first time. Allow it.
-- **Bean probe:** it has to be in place, because it controls the heat.
+- **Bean probe:** it has to be in place, because it controls the heat. Openroast
+  stops the roast if the reading does not move while the air gets hot, but it
+  cannot notice a probe that moves and reads too low.
 - **Voltage:** connecting sets the roaster to 113–118 V. Change this with the
   setting below if your supply differs.
 - **Time limit:** the roaster ends every roast after 15 minutes and starts cooling.
@@ -115,7 +117,8 @@ For Docker, `OPENROAST_PORT` (default `6080`) and `SCREEN_SIZE` (default
 venv/bin/python -m unittest discover tests
 ```
 
-The tests run the SR900 driver against a simulated roaster. Versions follow
+The tests run the SR900 driver against a simulated roaster, and try awkward roast
+curves, failing sensors and bad recipes. Versions follow
 [Semantic Versioning](https://semver.org/).
 
 ## Credits and license

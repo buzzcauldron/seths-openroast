@@ -22,6 +22,7 @@ class RoastTab(QtWidgets.QWidget):
 
         # Use a blinker for connect_state == CS_CONNECTING...
         self._connecting_blinker = True
+        self._shown_fault = None
         self.CONNECT_TXT_PLEASE_CONNECT = "Please connect your roaster."
         self.CONNECT_TXT_CONNECTING = "Found roaster, connecting. This could take >20 seconds "
 
@@ -135,6 +136,16 @@ class RoastTab(QtWidgets.QWidget):
                     self.CONNECT_TXT_PLEASE_CONNECT))
             self.connectionStatusLabel.setHidden(False)
             self.setEnabled(False)
+
+        # Tell the user why the roaster driver ended a roast.
+        fault = getattr(self.roaster, 'fault', None)
+        if fault != self._shown_fault:
+            self._shown_fault = fault
+            if fault:
+                self.faultBox = QtWidgets.QMessageBox(
+                    QtWidgets.QMessageBox.Icon.Critical, 'Roast stopped',
+                    fault, parent=self)
+                self.faultBox.open()    # does not block the timers
 
         # if openroast.roaster has moved the recipe to the next section,
         # update the controller-related info onscreen.

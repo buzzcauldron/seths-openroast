@@ -41,6 +41,8 @@ class About(QtWidgets.QDialog):
             ).decode('utf-8')
         self.licenseTextBox = QtWidgets.QTextEdit()
         self.licenseTextBox.setText(
+            "Supported roasters: FreshRoast SR700 (USB) and FreshRoast SR900 "
+            "(Bluetooth, in beta: not yet tested on a real roaster).\n\n"
             "Openroast is licensed under the GPL version 3, below. SR900 "
             "support is derived from Artisan, https://artisan-scope.org, and "
             "is licensed under the AGPL version 3.\n"
@@ -49,7 +51,8 @@ class About(QtWidgets.QDialog):
         self.licenseTextBox.setReadOnly(True)
 
         # Version
-        versionLabelString = "Version " + version.__version__
+        versionLabelString = ("Version " + version.__version__ +
+            "  |  SR900 support is in beta")
         self.versionLabel = QtWidgets.QLabel(versionLabelString)
         self.versionLabel.setObjectName("versionLabel")
         self.versionLabel.setAlignment(QtCore.Qt.AlignCenter)

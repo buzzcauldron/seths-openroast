@@ -7,7 +7,7 @@ from openroast.qt import QtCore
 
 MODELS = (
     ('sr700', 'FreshRoast SR700 (USB)'),
-    ('sr900', 'FreshRoast SR900 (Bluetooth)'),
+    ('sr900', 'FreshRoast SR900 (Bluetooth, beta)'),
 )
 DEFAULT_MODEL = 'sr700'
 

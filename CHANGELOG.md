@@ -2,6 +2,25 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0-beta.3] - 2026-12-26
+
+Fixes from testing with awkward roast curves, failing sensors and bad recipes.
+
+### Safety
+- SR700 and SR900: when a recipe step could not be carried out, the roaster went
+  on heating with nothing left to end the roast. It now cools. This bug was also
+  in 2.0.0 and in the original project.
+- SR900: the roast stops when the bean probe does not follow the heat, for
+  example because it is unplugged. The heater used to stay fully on.
+- An unexpected error no longer closes the app during a roast.
+
+### Changed
+- Recipes are checked when they are opened. Unusable ones are refused with an
+  explanation.
+- SR900 heat control overshoots less in simulation.
+- The graph ignores impossible readings and spikes of up to two seconds.
+- The About window and Roaster menu say that SR900 support is in beta.
+
 ## [2.1.0-beta.2] - 2026-12-26
 
 ### Changed

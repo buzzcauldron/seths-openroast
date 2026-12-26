@@ -9,6 +9,7 @@ import webbrowser
 from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 
+from openroast.controllers.recipe import validate_recipe
 from openroast.views import customqtwidgets
 from openroast.views import recipeeditorwindow
 
@@ -182,7 +183,11 @@ class RecipesTab(QtWidgets.QWidget):
         # Handles when a file is clicked
         else:
             # Load recipe information from file
-            self.load_recipe_file(self.selectedFilePath)
+            if not self.load_recipe_file(self.selectedFilePath):
+                self.beanLinkButton.setEnabled(False)
+                self.editRecipeButton.setEnabled(False)
+                self.roastButton.setEnabled(False)
+                return
 
             # Set bean link button enabled/disabled if it is available or not.
             if(self.currentBeanUrl):
@@ -199,11 +204,23 @@ class RecipesTab(QtWidgets.QWidget):
 
     def load_recipe_file(self, filePath):
         """Used to load file from a path into selected recipe object."""
-        with open(filePath) as json_data:
-            recipeObject = json.load(json_data)
+        try:
+            with open(filePath, encoding='utf-8') as json_data:
+                recipeObject = json.load(json_data)
+            validate_recipe(recipeObject)
+            self.load_recipe_information(recipeObject)
+        except IsADirectoryError:
+            return False
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            reason = ('%s is missing.' % e if isinstance(e, KeyError)
+                      else str(e))
+            QtWidgets.QMessageBox.warning(self, 'Recipe not usable',
+                'Openroast cannot use %s.\n\n%s' % (
+                    os.path.basename(filePath), reason))
+            return False
         self.currentlySelectedRecipe = recipeObject
         self.currentlySelectedRecipePath = filePath
-        self.load_recipe_information(self.currentlySelectedRecipe)
+        return True
 
     def load_recipe_information(self, recipeObject):
         """Loads recipe information the into the right hand column fields.

@@ -178,6 +178,16 @@ class Roasting(unittest.TestCase):
             self.m.bean_fault = None
             self.wait(lambda: self.m.heat > 0, 10, 'heat did not return')
 
+    def test_unplugged_probe_stops_the_roast_for_good(self):
+        self.r.set_state_transition_func(lambda: self.r.roast())
+        self.m.bean_fault = 72
+        self.start(400, seconds=60)
+        self.wait(self.cooling, 60, 'kept heating')
+        self.assertIn('probe', self.r.fault)
+        time.sleep(60 * SCALE)
+        self.assertTrue(self.cooling())
+        self.assertEqual(self.m.log.count('start'), 1)
+
     def test_roast_started_at_the_roaster_is_left_alone(self):
         self.connect()
         self.m.command(p.new_frame(p.START_ROAST, bytes(6) + bytes(

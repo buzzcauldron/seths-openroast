@@ -24,8 +24,7 @@ import os
 import random
 import threading
 import time
-
-from freshroastsr700 import pid
+from collections import deque
 
 log = logging.getLogger(__name__)
 
@@ -148,6 +147,65 @@ class BleakLink(object):
             await client.disconnect()
 
 
+class HeatControl(object):
+    """Turns temperatures into heat levels, one update every INTERVAL seconds.
+
+    The gains were chosen in simulation, as a balance between overshoot and
+    time to target over roasters that react quickly, slowly, strongly, weakly
+    or with a delay. They have not been tuned on a real roaster.
+    """
+    INTERVAL = 2
+    KP = 0.03           # heat levels per degree
+    KI = 0.0012         # per degree and update
+    KD = 0.5            # per degree/second
+
+    def __init__(self):
+        self._integral = 0.0
+        self._recent = deque(maxlen=6)
+
+    def update(self, temp, target):
+        self._recent.append(temp)
+        rate = (temp - self._recent[0]) / (
+            self.INTERVAL * max(1, len(self._recent) - 1))
+        error = target - temp
+        other = self.KP * error - self.KD * rate
+        output = other + self._integral
+        # Do not wind up while the heater is already at its limit.
+        if not (output > MAX_HEAT and error > 0 or output < 0 and error < 0):
+            self._integral += self.KI * error
+            self._integral = min(MAX_HEAT, max(0, self._integral))
+        return int(round(min(MAX_HEAT, max(0, other + self._integral))))
+
+
+class ProbeCheck(object):
+    """Notices a bean probe that does not follow the heat.
+
+    A probe that is unplugged, stuck or outside the beans reads too low, and
+    the control would answer with full heat until the beans catch fire.
+    """
+    WINDOW = 30         # seconds
+    MOVEMENT = 5        # deg F it has to change in that time ...
+    GAP = 150           # ... when the air is this much hotter
+    INVALID = 10        # seconds without a usable reading
+
+    def __init__(self):
+        self._readings = deque()
+        self._valid_at = None
+
+    def failed(self, now, bean, air, valid):
+        if valid or self._valid_at is None:
+            self._valid_at = now
+        if now - self._valid_at > self.INVALID:
+            return True
+        self._readings.append((now, bean))
+        while now - self._readings[0][0] > self.WINDOW + 1:
+            self._readings.popleft()
+        temps = [t for _, t in self._readings]
+        return (now - self._readings[0][0] >= self.WINDOW and
+                air - bean > self.GAP and
+                max(temps) - min(temps) < self.MOVEMENT)
+
+
 class LinkError(Exception):
     """The connection is unusable and has to be rebuilt."""
 
@@ -194,8 +252,10 @@ class SR900(object):
 
         self._connected = False
         self._connect_state = self.CS_NOT_CONNECTED
-        self._pid = None
-        self._pid_at = 0
+        self._heat_control = HeatControl()
+        self._heat_at = None
+        self._probe_check = ProbeCheck()
+        self.fault = None               # text for the user
         self._heat = 0
         self._current_temp = 150
         self._reset_link_data()
@@ -322,7 +382,10 @@ class SR900(object):
         if not self._connected:
             log.warning('SR900 not connected, roast not started')
             return
-        self._pid = None
+        self._heat_control = HeatControl()
+        self._heat_at = None
+        self._probe_check = ProbeCheck()
+        self.fault = None
         self._stop_sent_at = None
         self._in_control = True
         self._timed = True
@@ -532,23 +595,35 @@ class SR900(object):
     async def _control(self):
         await self._set_level(FAN_SET, self._fan_speed)
         now = self._now()
-        if self._pid is None or now - self._pid_at >= 2:
-            self._pid_at = now
-            self._heat = self._heat_for(self._bean_temp, self._air_temp)
+        bean, air = self._bean_temp, self._air_temp
+        if not self._in_control:
+            return
+        if self._probe_check.failed(now, bean, air, self._plausible(bean, air)):
+            self.fault = (
+                'Roast stopped: the bean probe does not follow the heat.\n\n'
+                'The roaster is cooling. Check that the probe is plugged in '
+                'and sits in the beans.')
+            log.error('SR900 probe fault, beans %s, air %s', bean, air)
+            self._cooling_by_itself()
+            self._request('cool')
+            return
+        if self._heat_at is None or now - self._heat_at >= HeatControl.INTERVAL:
+            self._heat_at = now
+            self._heat = self._heat_for(bean, air)
         # The user may have pressed COOL or STOP while the fan was being set.
         if self._in_control:
             await self._set_level(HEAT_SET, self._heat)
 
+    def _plausible(self, bean, air):
+        # Hot air alone is no fault, _heat_for() deals with it.
+        return (self.SENSOR_MIN <= bean <= self.SENSOR_MAX and
+                self.SENSOR_MIN <= air)
+
     def _heat_for(self, bean, air):
-        if not (self.SENSOR_MIN <= bean <= self.SENSOR_MAX and
-                self.SENSOR_MIN <= air <= self.SENSOR_MAX):
+        if not self._plausible(bean, air) or air > self.SENSOR_MAX:
             log.warning('SR900 heat cut, sensors read %s and %s', bean, air)
             return 0
-        if self._pid is None:
-            # The SR700 gains, scaled from its 8 heat steps to 9.
-            self._pid = pid.PID(0.0675, 0.0084, 0.011, Derivator=bean,
-                                Output_max=MAX_HEAT, Output_min=0)
-        return int(round(self._pid.update(bean, self._target_temp)))
+        return self._heat_control.update(bean, self._target_temp)
 
     # -- sending --------------------------------------------------------------
 

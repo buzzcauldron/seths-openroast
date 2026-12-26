@@ -2,9 +2,39 @@
 # Roastero, released under GPLv3
 
 import json
+import logging
 import openroast
 from multiprocessing import sharedctypes, Array
 import ctypes
+
+
+class RecipeError(ValueError):
+    """A recipe that cannot be roasted; the text is meant for the user."""
+
+
+def validate_recipe(recipe):
+    """Raise RecipeError unless every step can be sent to the roaster.
+
+    A bad value would otherwise only show up when its step begins, in the
+    middle of a roast.
+    """
+    def number(step, key, low, high):
+        value = step.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise RecipeError('Step %d: %s has to be a whole number from %d '
+                              'to %d, not %r.' % (i, key, low, high, value))
+
+    steps = recipe.get('steps') if isinstance(recipe, dict) else None
+    if not isinstance(steps, list) or not steps:
+        raise RecipeError('The recipe has no steps.')
+    for i, step in enumerate(steps, 1):
+        if not isinstance(step, dict):
+            raise RecipeError('Step %d is not readable.' % i)
+        number(step, 'sectionTime', 0, 3599)
+        number(step, 'fanSpeed', 1, 9)
+        # Without a temperature 150 is used, as for cooling steps.
+        if step.get('targetTemp'):
+            number(step, 'targetTemp', 150, 550)
 
 
 class Recipe(object):
@@ -42,7 +72,11 @@ class Recipe(object):
 
     def load_recipe_json(self, recipeJson):
         # recipeJson is actually a dict...
-        self.recipe_str.value = json.dumps(recipeJson).encode('utf_8')
+        validate_recipe(recipeJson)
+        encoded = json.dumps(recipeJson).encode('utf_8')
+        if len(encoded) >= len(self.recipe_str):
+            raise RecipeError('The recipe is too long.')
+        self.recipe_str.value = encoded
         self.recipeLoaded.value = 1
 
     def load_recipe_file(self, recipeFile):
@@ -139,6 +173,17 @@ class Recipe(object):
         # this gets called from freshroastsr700's timer process, which
         # is spawned using multiprocessing.  Therefore, all things
         # accessed in this function must be process-safe!
+        try:
+            self._move_to_next_section()
+        except Exception:
+            # Without this the thread calling us would die, and the roaster
+            # would go on heating with nothing left to end the roast.
+            logging.exception('The next recipe step failed, cooling instead')
+            self.recipeLoaded.value = 0
+            self.roaster.cool()
+            self.roaster.time_remaining = 180
+
+    def _move_to_next_section(self):
         if self.check_recipe_loaded():
             if(
                 (self.currentRecipeStep.value + 1) >=
