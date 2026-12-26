@@ -7,8 +7,8 @@ import math
 import datetime
 from multiprocessing import sharedctypes
 
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
 
 from openroast.views import customqtwidgets
 
@@ -296,7 +296,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create temperature spin box.
         self.tempSpinBox = QtWidgets.QSpinBox()
         self.tempSpinBox.setObjectName("miniSpinBox")
-        self.tempSpinBox.setButtonSymbols(2)      # Remove arrows.
+        self.tempSpinBox.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)      # Remove arrows.
         self.tempSpinBox.setAlignment(QtCore.Qt.AlignCenter)
         self.tempSpinBox.setRange(150, 550)
         self.tempSpinBox.valueChanged.connect(self.update_target_temp_spin_box)
@@ -319,7 +319,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create mini timer spin box.
         self.sectTimeSpinBox = customqtwidgets.TimeEditNoWheel()
         self.sectTimeSpinBox.setObjectName("miniSpinBox")
-        self.sectTimeSpinBox.setButtonSymbols(2)      # Remove arrows.
+        self.sectTimeSpinBox.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)      # Remove arrows.
         self.sectTimeSpinBox.setAlignment(QtCore.Qt.AlignCenter)
         self.sectTimeSpinBox.setAttribute(QtCore.Qt.WA_MacShowFocusRect, 0)
         self.sectTimeSpinBox.setDisplayFormat("mm:ss")
@@ -339,7 +339,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create mini fan spin box
         self.fanSpeedSpinBox = QtWidgets.QSpinBox()
         self.fanSpeedSpinBox.setObjectName("miniSpinBox")
-        self.fanSpeedSpinBox.setButtonSymbols(2)      # Remove arrows.
+        self.fanSpeedSpinBox.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)      # Remove arrows.
         self.fanSpeedSpinBox.setRange(1, 9)
         self.fanSpeedSpinBox.setAttribute(QtCore.Qt.WA_MacShowFocusRect, 0)
         self.fanSpeedSpinBox.setAlignment(QtCore.Qt.AlignCenter)

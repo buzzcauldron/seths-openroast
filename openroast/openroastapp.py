@@ -7,11 +7,12 @@ import shutil
 import logging
 import pathlib
 import multiprocessing
-from PyQt5 import QtWidgets
-from PyQt5 import QtGui
-from PyQt5 import QtCore
+from openroast.qt import QtWidgets
+from openroast.qt import QtGui
+from openroast.qt import QtCore
 
-MOCK_HARDWARE = False
+# Set OPENROAST_MOCK=1 to run against a simulated roaster.
+MOCK_HARDWARE = os.environ.get('OPENROAST_MOCK', '0') == '1'
 if not MOCK_HARDWARE:
     import freshroastsr700
 else:
@@ -95,7 +96,9 @@ class OpenroastApp(object):
         """Checks copies user folder if no user folder exists."""
         user_folder = os.path.expanduser('~/Documents/Openroast/')
 
-        if not os.path.isdir(user_folder):
+        # Check for Recipes itself: the parent may exist but be empty, e.g.
+        # when it is a freshly mounted volume.
+        if not os.path.isdir(os.path.join(user_folder, "Recipes")):
             # shutil.copytree("static/Recipes",
             #     os.path.join(user_folder, "Recipes"))
             shutil.copytree(
@@ -113,7 +116,7 @@ class OpenroastApp(object):
             self.recipes,
             self.roaster)
         self.window.show()
-        sys.exit(self.app.exec_())
+        sys.exit(self.app.exec())
 
 
 # def get_script_dir(follow_symlinks=True):
@@ -132,8 +135,11 @@ class OpenroastApp(object):
 
 def main():
     #os.chdir(get_script_dir())
-    os.chdir(os.path.dirname(sys.argv[0]))
-    print("changing to folder %s" % os.path.dirname(sys.argv[0]))
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    if sys.platform != 'win32':
+        # freshroastsr700 cannot be pickled, which the "spawn" (macOS) and
+        # "forkserver" (Linux, Python 3.14+) default start methods require.
+        multiprocessing.set_start_method('fork', force=True)
     multiprocessing.freeze_support()
     app = OpenroastApp()
     app.run()

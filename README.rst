@@ -1,7 +1,45 @@
-Openroast
-=========
+Seth's Openroast
+================
 
-|Gitter|
+A fork of `Roastero/Openroast <https://github.com/Roastero/Openroast>`_,
+updated to run on current systems. Changes are listed in ``CHANGELOG.md``.
+
+Run it with Docker
+------------------
+
+::
+
+    docker compose up -d --build
+
+Then open http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+
+- To try it without a roaster: ``OPENROAST_MOCK=1 docker compose up -d --build``
+- To use a real SR700 (Linux hosts only)::
+
+    docker compose -f compose.yaml -f compose.hardware.yaml up -d --build
+
+  Plug the roaster in first. Set ``ROASTER_DEVICE`` if it is not ``/dev/ttyUSB0``.
+  Docker Desktop on macOS and Windows does not pass USB serial devices to
+  containers, so run natively there.
+- Recipes and saved files are kept in the ``openroast-home`` volume.
+- The browser view has no password and is only reachable from the same computer.
+
+Run it natively
+---------------
+
+Needs Python 3.9 or newer::
+
+    python3 -m venv venv
+    venv/bin/pip install .
+    venv/bin/openroast
+
+Set ``OPENROAST_MOCK=1`` to use a simulated roaster.
+
+The rest of this document is the original project's README. Its installers are
+for Openroast 1.2, not this fork.
+
+About Openroast
+===============
 
 Openroast is an open source, cross-platform application for home coffee
 roasting. Openroast is currently designed to interface with the

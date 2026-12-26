@@ -1,0 +1,6 @@
+# Linux hosts only: pass a plugged-in SR700 through to the container.
+#   docker compose -f compose.yaml -f compose.hardware.yaml up
+services:
+  openroast:
+    devices:
+      - "${ROASTER_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0"

@@ -6,8 +6,8 @@ import json
 import time
 import webbrowser
 
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
 
 from openroast.views import customqtwidgets
 from openroast.views import recipeeditorwindow
@@ -105,7 +105,7 @@ class RecipesTab(QtWidgets.QWidget):
         self.stepsTable.setShowGrid(False)
         self.stepsTable.setAlternatingRowColors(True)
         self.stepsTable.setCornerButtonEnabled(False)
-        self.stepsTable.horizontalHeader().setSectionResizeMode(1)
+        self.stepsTable.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
         self.stepsTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.stepsTable.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
 
@@ -272,7 +272,7 @@ class RecipesTab(QtWidgets.QWidget):
     def open_recipe_editor(self):
         """Method used to open Recipe Editor Window with an existing recipe."""
         self.editorWindow = recipeeditorwindow.RecipeEditor(recipeLocation = self.currentlySelectedRecipePath)
-        self.editorWindow.exec_()
+        self.editorWindow.exec()
 
         # Used to update the recipe in the recipes tab after editing
         self.load_recipe_file(self.selectedFilePath)
@@ -281,7 +281,7 @@ class RecipesTab(QtWidgets.QWidget):
     def create_new_recipe(self):
         """Method used to open Recipe Editor Window for a new recipe."""
         self.editorWindow = recipeeditorwindow.RecipeEditor()
-        self.editorWindow.exec_()
+        self.editorWindow.exec()
 
         # Used to update the recipe in the recipes tab after creation
         try:

@@ -6,9 +6,9 @@ import json
 import time
 import functools
 
-from PyQt5 import QtGui
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtGui
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
 
 from openroast import tools
 from openroast.views import customqtwidgets
@@ -157,7 +157,7 @@ class RecipeEditor(QtWidgets.QDialog):
         recipeStepsTable.setShowGrid(False)
         recipeStepsTable.setAlternatingRowColors(True)
         recipeStepsTable.setCornerButtonEnabled(False)
-        recipeStepsTable.horizontalHeader().setSectionResizeMode(1)
+        recipeStepsTable.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
         recipeStepsTable.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
 
         # Steps spreadsheet
@@ -393,7 +393,7 @@ class RecipeEditor(QtWidgets.QDialog):
             alert.setWindowTitle('openroast')
             alert.setStyleSheet(self.style)
             alert.setText("You must have atleast one step!")
-            alert.exec_()
+            alert.exec()
 
         else:
             # Delete all the current rows

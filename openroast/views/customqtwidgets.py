@@ -3,18 +3,18 @@
 
 import os
 import json
-import datetime
 
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
 
 import matplotlib
-matplotlib.use('Qt5Agg')
+matplotlib.use('QtAgg')
 # import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
-import matplotlib.animation as animation
-from matplotlib.dates import MinuteLocator, DateFormatter
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.ticker import FuncFormatter, MultipleLocator
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+
+from openroast import analysis
 
 
 class RoastGraphWidget():
@@ -23,6 +23,11 @@ class RoastGraphWidget():
         self.graphXValueList = graphXValueList or []
         self.graphYValueList = graphYValueList or []
         self.counter = 0
+        self.smoother = analysis.LiveSmoother()
+        # Unfiltered readings, kept for CSV export.
+        self.rawValueList = list(self.graphYValueList)
+        self.rorValueList = [float('nan')] * len(self.graphYValueList)
+        self.rorTracker = analysis.RorTracker()
         self.updateMethod = updateMethod
         self.animated = animated
         # Check if graph should continue to graph.
@@ -41,6 +46,7 @@ class RoastGraphWidget():
         matplotlib.rcParams['font.size'] = 10.
         self.graphFigure = Figure(facecolor='#444952')
         self.graphCanvas = FigureCanvas(self.graphFigure)
+        self._build_axes()
 
         # Add graph widgets to layout for graph.
         graphVerticalBox = QtWidgets.QVBoxLayout()
@@ -49,53 +55,99 @@ class RoastGraphWidget():
 
         # Animate the the graph with new data
         if self.animated:
-            self.animateGraph = animation.FuncAnimation(self.graphFigure,
-                self.graph_draw, interval=1000)
-        else:
-            self.graph_draw()
+            self.graphTimer = QtCore.QTimer(graphWidget)
+            self.graphTimer.timeout.connect(self.graph_tick)
+            self.graphTimer.start(1000)
+        self.graph_draw()
+        self.graphCanvas.mpl_connect('resize_event', self._fit_margins)
 
         return graphWidget
 
-    def graph_draw(self, *args, **kwargs):
-        # Start graphing the roast if the roast has started.
-        if self.animatingMethod is not None:
-            if self.animatingMethod():
-                self.updateMethod()
-
+    def _build_axes(self):
+        """Create axes and line artists once; later draws only update data."""
         self.graphFigure.clear()
+        ax = self.graphAxes = self.graphFigure.add_subplot(111)
+        self.rorAxes = ax.twinx()
 
-        self.graphAxes = self.graphFigure.add_subplot(111)
-        self.graphAxes.plot_date(self.graphXValueList, self.graphYValueList,
-            '#8ab71b')
+        self.tempLine, = ax.plot([], [], color='#8ab71b', linewidth=2.5,
+            label='Temperature')
+        self.rorLine, = self.rorAxes.plot([], [], color='#e8a33d',
+            linewidth=1.5, label='RoR')
 
-        # Add formatting to the graphs.
-        self.graphAxes.set_ylabel('TEMPERATURE (°F)')
-        self.graphAxes.set_xlabel('TIME')
-        self.graphFigure.subplots_adjust(bottom=0.2)
+        ax.set_ylabel('TEMPERATURE (°F)')
+        ax.set_xlabel('TIME')
+        self.rorAxes.set_ylabel('RoR (°F/min)')
+        ax.xaxis.set_major_formatter(FuncFormatter(
+            lambda s, _: '%02d:%02d' % divmod(int(max(s, 0)), 60)))
+        ax.set_facecolor('#23252a')
+        ax.grid(True, color='#ffffff', alpha=0.08, linewidth=0.8)
+        for spine in list(ax.spines.values()) + list(self.rorAxes.spines.values()):
+            spine.set_visible(False)
 
-        self.graphAxes.get_xaxis().set_major_formatter(DateFormatter('%M:%S'))
-        # self.graphAxes.set_axis_bgcolor('#23252a')
-        self.graphAxes.set_facecolor('#23252a')
+        ax.xaxis.label.set_color('white')
+        ax.yaxis.label.set_color('#8ab71b')
+        self.rorAxes.yaxis.label.set_color('#e8a33d')
+        ax.tick_params(axis='x', colors='white')
+        ax.tick_params(axis='y', colors='#8ab71b')
+        self.rorAxes.tick_params(axis='y', colors='#e8a33d')
 
-        # adding more visible text color
-        self.graphAxes.get_xaxis().label.set_color('white')
-        self.graphAxes.get_yaxis().label.set_color('white')
-        self.graphAxes.tick_params(axis='x', colors='white')
-        self.graphAxes.tick_params(axis='y', colors='white')
+        legend = ax.legend([self.tempLine, self.rorLine],
+            ['Temperature', 'RoR'], loc='lower left',
+            bbox_to_anchor=(0, 1), ncols=2, frameon=False)
+        for text in legend.get_texts():
+            text.set_color('white')
+        self._fit_margins()
 
-        self.graphCanvas.draw()
+    def _fit_margins(self, event=None):
+        """Reserve fixed pixel margins so labels fit at any panel size."""
+        width, height = self.graphCanvas.get_width_height()
+        self.graphFigure.subplots_adjust(
+            left=min(62 / max(width, 1), 0.3),
+            right=1 - min(58 / max(width, 1), 0.3),
+            bottom=min(48 / max(height, 1), 0.3),
+            top=1 - min(34 / max(height, 1), 0.2))
+
+    def graph_tick(self):
+        # Only sample and redraw while a roast is running.
+        if self.animatingMethod is not None and self.animatingMethod():
+            self.updateMethod()
+            self.graph_draw()
+
+    def graph_draw(self):
+        self.tempLine.set_data(self.graphXValueList, self.graphYValueList)
+        self.rorLine.set_data(self.graphXValueList, self.rorValueList)
+        # Sensible ranges while empty or nearly flat, growing with the data.
+        temps = self.graphYValueList or [150, 450]
+        rors = [r for r in self.rorValueList if r == r]
+        span = max(self.graphXValueList[-1:] + [60])
+        self.graphAxes.set_xlim(0, span)
+        self.graphAxes.set_ylim(min(temps) - 10, max(temps) + 20)
+        self.rorAxes.set_ylim(min(rors + [0]) * 1.1, max(rors + [20]) * 1.1)
+        # Keep time ticks on round values, about five across the axis.
+        step = next((s for s in (10, 15, 30, 60, 120, 180, 300)
+                     if span / s <= 6), 600)
+        self.graphAxes.xaxis.set_major_locator(MultipleLocator(step))
+
+        self.graphCanvas.draw_idle()
 
     def append_x(self, xCoord):
         self.counter += 1
-        currentTime = datetime.datetime.fromtimestamp(self.counter)
-        self.graphXValueList.append(matplotlib.dates.date2num(currentTime))
-        self.graphYValueList.append(xCoord)
+        self.graphXValueList.append(self.counter)
+        self.rawValueList.append(xCoord)
+        # Spike-reject the reading, then derive the rate-of-rise curve.
+        smoothed = self.smoother.process(xCoord)
+        self.graphYValueList.append(smoothed)
+        self.rorValueList.append(self.rorTracker.add(self.counter, smoothed))
 
     def clear_graph(self):
         self.graphXValueList = []
         self.graphYValueList = []
+        self.rawValueList = []
+        self.rorValueList = []
+        self.smoother.reset()
+        self.rorTracker.reset()
         self.counter = 0
-        self.graphFigure.clear()
+        self.graph_draw()
 
     def save_roast_graph(self):
         try:
@@ -115,6 +167,15 @@ class RoastGraphWidget():
         else:
             pass
 
+    def write_csv(self, outfile):
+        """Write raw readings plus the derived curves shown on the graph."""
+        outfile.write("Seconds,Temperature,Smoothed,RoR\n")
+        for sec, raw, smooth, ror in zip(self.graphXValueList,
+                self.rawValueList, self.graphYValueList, self.rorValueList):
+            outfile.write("{0},{1},{2:.2f},{3}\n".format(
+                sec - self.graphXValueList[0], raw, smooth,
+                "" if ror != ror else "%.2f" % ror))
+
     def save_roast_graph_csv(self):
         try:
             file_name = QtWidgets.QFileDialog.getSaveFileName(
@@ -123,14 +184,7 @@ class RoastGraphWidget():
                 os.path.expanduser('~/'),
                 'CSV (*.csv);;All Files (*)')
             with open(file_name[0], 'w') as outfile:
-                outfile.write("Seconds,Temperature\n")
-                if not self.graphXValueList:
-                    return
-                init_time = matplotlib.dates.num2date(self.graphXValueList[0])
-                for x_val,y_val in zip(self.graphXValueList,self.graphYValueList):
-                    x_time = matplotlib.dates.num2date(x_val)
-                    elapsed_seconds = (x_time - init_time).seconds
-                    outfile.write("{0},{1}\n".format(elapsed_seconds, y_val))
+                self.write_csv(outfile)
         except FileNotFoundError:
             # Occurs if file browser is canceled
             pass

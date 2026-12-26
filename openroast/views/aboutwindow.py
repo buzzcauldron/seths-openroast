@@ -6,8 +6,8 @@ import webbrowser
 import openroast.version as version
 from openroast import utils as utils
 
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
 
 
 class About(QtWidgets.QDialog):

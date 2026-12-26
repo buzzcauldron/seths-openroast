@@ -1,0 +1,18 @@
+services:
+  openroast:
+    build: .
+    image: openroast
+    # Localhost only: the browser view has no password.
+    ports:
+      - "127.0.0.1:${OPENROAST_PORT:-6080}:6080"
+    environment:
+      # 1 = simulated roaster, for trying the app without hardware
+      OPENROAST_MOCK: "${OPENROAST_MOCK:-0}"
+      SCREEN_SIZE: "${SCREEN_SIZE:-1280x720}"
+    volumes:
+      # recipes and anything saved from the app
+      - openroast-home:/home/roaster
+    restart: unless-stopped
+
+volumes:
+  openroast-home:

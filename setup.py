@@ -12,8 +12,8 @@ import os
 from os import path
 
 import sys
-if sys.version_info < (3,5):
-    sys.exit('Sorry, Python < 3.5 is not supported')
+if sys.version_info < (3,9):
+    sys.exit('Sorry, Python < 3.9 is not supported')
 
 # import version number
 version = {}
@@ -102,9 +102,10 @@ setup(
     # your project is installed. For an analysis of "install_requires" vs pip's
     # requirements files see:
     # https://packaging.python.org/en/latest/requirements.html
-    install_requires=['PyQt5>=5.8,<5.15',
-                      'matplotlib>=2.0,<2.1',
-                      'freshroastsr700>=0.2.1'],
+    install_requires=['PyQt6>=6.5',
+                      'matplotlib>=3.8',
+                      'freshroastsr700>=0.2.4'],
+    extras_require={'pyside6': ['PySide6>=6.5']},
 
     # List additional groups of dependencies here (e.g. development
     # dependencies). You can install these using the following syntax,

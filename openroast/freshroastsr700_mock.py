@@ -15,6 +15,12 @@ from freshroastsr700 import exceptions
 
 class freshroastsr700(object):
     """A class to interface with a freshroastsr700 coffee roaster."""
+    # connection states, matching freshroastsr700 >= 0.2.4
+    CS_NOT_CONNECTED = -2
+    CS_ATTEMPTING_CONNECT = -1
+    CS_CONNECTING = 0
+    CS_CONNECTED = 1
+
     def __init__(self,
                  update_data_func=None,
                  state_transition_func=None,
@@ -217,6 +223,14 @@ class freshroastsr700(object):
         this software is currently communicating with FreshRoast SR700
         hardware."""
         return self._connected.value
+
+    @property
+    def connect_state(self):
+        if self._connected.value:
+            return self.CS_CONNECTED
+        if self._attempting_connect.value:
+            return self.CS_ATTEMPTING_CONNECT
+        return self.CS_NOT_CONNECTED
 
     def set_state_transition_func(self, func):
         """Set, or re-set, the state transition function callback.

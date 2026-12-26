@@ -6,9 +6,10 @@ import json
 import shutil
 import openroast
 
-from PyQt5 import QtGui
-from PyQt5 import QtCore
-from PyQt5 import QtWidgets
+from openroast.qt import QtGui
+from openroast.qt import QtCore
+from openroast.qt import QtWidgets
+from openroast.qt import QAction
 
 from openroast.views import roasttab
 from openroast.views import recipestab
@@ -41,39 +42,38 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def create_actions(self):
         # File menu actions.
-        self.clearRoastAct = QtWidgets.QAction(
+        self.clearRoastAct = QAction(
             "&Clear",
             self,
-            shortcut=QtGui.QKeySequence(
-                QtCore.Qt.CTRL + QtCore.Qt.SHIFT + QtCore.Qt.Key_C),
+            shortcut=QtGui.QKeySequence("Ctrl+Shift+C"),
             statusTip="Clear the roast window",
             triggered=self.roast.clear_roast)
 
-        self.newRoastAct = QtWidgets.QAction("&Roast Again", self,
-            shortcut=QtGui.QKeySequence(QtCore.Qt.CTRL + QtCore.Qt.Key_R),
+        self.newRoastAct = QAction("&Roast Again", self,
+            shortcut=QtGui.QKeySequence("Ctrl+R"),
             statusTip="Roast recipe again",
             triggered=self.roast.reset_current_roast)
 
-        self.importRecipeAct = QtWidgets.QAction("&Import Recipe", self,
-            shortcut=QtGui.QKeySequence(QtCore.Qt.CTRL + QtCore.Qt.Key_I),
+        self.importRecipeAct = QAction("&Import Recipe", self,
+            shortcut=QtGui.QKeySequence("Ctrl+I"),
             statusTip="Import a recipe file",
             triggered=self.import_recipe_file)
 
-        self.exportRecipeAct = QtWidgets.QAction("&Export Recipe", self,
-            shortcut=QtGui.QKeySequence(QtCore.Qt.CTRL + QtCore.Qt.Key_E),
+        self.exportRecipeAct = QAction("&Export Recipe", self,
+            shortcut=QtGui.QKeySequence("Ctrl+E"),
             statusTip="Export a recipe file",
             triggered=self.export_recipe_file)
 
-        self.saveRoastGraphAct = QtWidgets.QAction("&Save Roast Graph", self,
-            shortcut=QtGui.QKeySequence(QtCore.Qt.CTRL + QtCore.Qt.Key_K),
+        self.saveRoastGraphAct = QAction("&Save Roast Graph", self,
+            shortcut=QtGui.QKeySequence("Ctrl+K"),
             statusTip="Save an image of the roast graph",
             triggered=self.roast.save_roast_graph)
 
-        self.saveRoastGraphCSVAct = QtWidgets.QAction("&Save Roast Graph CSV", self,
+        self.saveRoastGraphCSVAct = QAction("&Save Roast Graph CSV", self,
             statusTip="Save the roast graph as a csv",
             triggered=self.roast.save_roast_graph_csv)
 
-        self.openAboutWindow = QtWidgets.QAction("&About", self,
+        self.openAboutWindow = QAction("&About", self,
             statusTip="About openroast",
             triggered=self.open_about_window)
 
@@ -196,7 +196,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def open_about_window(self):
         self.aboutWindow = aboutwindow.About()
-        self.aboutWindow.exec_()
+        self.aboutWindow.exec()
 
     def closeEvent(self, event):
         self.roaster.disconnect()
