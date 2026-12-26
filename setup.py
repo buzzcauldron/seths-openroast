@@ -34,7 +34,7 @@ extra_files = package_files('openroast/static')
 
 # Get the long description from the README file
 # TODO - there's no readme.rst yet
-# with open(path.join(here, 'README.rst'), encoding='utf-8') as f:
+# with open(path.join(here, 'README.md'), encoding='utf-8') as f:
 #     long_description = f.read()
 long_description="TODO"
 
