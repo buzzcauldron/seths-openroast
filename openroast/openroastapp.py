@@ -13,12 +13,9 @@ from openroast.qt import QtCore
 
 # Set OPENROAST_MOCK=1 to run against a simulated roaster.
 MOCK_HARDWARE = os.environ.get('OPENROAST_MOCK', '0') == '1'
-if not MOCK_HARDWARE:
-    import freshroastsr700
-else:
-    from openroast import freshroastsr700_mock as freshroastsr700
 from openroast.controllers import recipe
 from openroast.views import mainwindow
+from openroast import roasters
 from openroast import utils as utils
 
 
@@ -82,7 +79,8 @@ class OpenroastApp(object):
         self.check_user_folder()
 
         # initialize recipe amd roaster object
-        self.roaster = freshroastsr700.freshroastsr700(thermostat=True)
+        self.roaster = roasters.create_roaster(
+            roasters.selected_model(), mock=MOCK_HARDWARE)
         self.recipes = recipe.Recipe(self.roaster, self)
         if(not self.roaster.set_state_transition_func(
             self.recipes.move_to_next_section)):

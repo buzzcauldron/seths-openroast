@@ -103,7 +103,7 @@ class RoastGraphWidget():
         width, height = self.graphCanvas.get_width_height()
         self.graphFigure.subplots_adjust(
             left=min(62 / max(width, 1), 0.3),
-            right=1 - min(58 / max(width, 1), 0.3),
+            right=1 - min(72 / max(width, 1), 0.3),
             bottom=min(48 / max(height, 1), 0.3),
             top=1 - min(34 / max(height, 1), 0.2))
 

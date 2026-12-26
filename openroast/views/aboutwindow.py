@@ -40,7 +40,12 @@ class About(QtWidgets.QDialog):
             'static/License/LICENSE'
             ).decode('utf-8')
         self.licenseTextBox = QtWidgets.QTextEdit()
-        self.licenseTextBox.setText(licenseText)
+        self.licenseTextBox.setText(
+            "Openroast is licensed under the GPL version 3, below. SR900 "
+            "support is derived from Artisan, https://artisan-scope.org, and "
+            "is licensed under the AGPL version 3.\n"
+            "Source code: https://github.com/buzzcauldron/seths-openroast\n\n"
+            + licenseText)
         self.licenseTextBox.setReadOnly(True)
 
         # Version

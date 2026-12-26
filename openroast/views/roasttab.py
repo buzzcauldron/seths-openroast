@@ -118,7 +118,8 @@ class RoastTab(QtWidgets.QWidget):
             self.connectionStatusLabel.setHidden(True)
             self.setEnabled(True)
         else:
-            if self.roaster.connect_state == self.roaster.CS_CONNECTING:
+            if (self.roaster.connect_state == self.roaster.CS_CONNECTING and
+                    not hasattr(self.roaster, 'connect_message')):
                 # this means that the roaster has just been plugged in
                 # sometimes, it takes a while to complete the connection...
                 connecting_str = self.CONNECT_TXT_CONNECTING
@@ -129,7 +130,9 @@ class RoastTab(QtWidgets.QWidget):
                 self._connecting_blinker = not self._connecting_blinker
                 self.connectionStatusLabel.setText(connecting_str)
             else:
-                self.connectionStatusLabel.setText(self.CONNECT_TXT_PLEASE_CONNECT)
+                self.connectionStatusLabel.setText(getattr(
+                    self.roaster, 'connect_message',
+                    self.CONNECT_TXT_PLEASE_CONNECT))
             self.connectionStatusLabel.setHidden(False)
             self.setEnabled(False)
 

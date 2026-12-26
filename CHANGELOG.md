@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0-beta.1] - 2026-12-26
+
+Beta because SR900 support has only been tested against a simulated roaster.
+
+### Added
+- FreshRoast SR900 support over Bluetooth, selected in the new Roaster menu or
+  with `OPENROAST_ROASTER=sr900`. The protocol is derived from Artisan, so
+  `openroast/sr900.py` and `openroast/sr900_sim.py` are licensed under the
+  AGPL v3 or later.
+- Simulated SR900 (`OPENROAST_MOCK=1`) and tests for the driver.
+
+### Fixed
+- The rate-of-rise axis label was cut off when values were negative.
+
 ## [2.0.0] - 2026-12-26
 
 First release of Seth's Openroast, forked from

@@ -57,7 +57,7 @@ setup(
     author_email='admin@roastero.com',
 
     # Choose your license
-    license='GPLv3',
+    license='GPLv3 AND AGPLv3+',
 
     # See https://pypi.python.org/pypi?%3Aaction=list_classifiers
     classifiers=[
@@ -104,7 +104,8 @@ setup(
     # https://packaging.python.org/en/latest/requirements.html
     install_requires=['PyQt6>=6.5',
                       'matplotlib>=3.8',
-                      'freshroastsr700>=0.2.4'],
+                      'freshroastsr700>=0.2.4',
+                      'bleak>=1.0'],
     extras_require={'pyside6': ['PySide6>=6.5']},
 
     # List additional groups of dependencies here (e.g. development

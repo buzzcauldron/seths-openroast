@@ -5,7 +5,6 @@ import json
 import openroast
 from multiprocessing import sharedctypes, Array
 import ctypes
-import freshroastsr700
 
 
 class Recipe(object):

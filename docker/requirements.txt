@@ -1,3 +1,4 @@
 PyQt6>=6.5,<7
 matplotlib>=3.8,<4
 freshroastsr700>=0.2.4
+bleak>=1.0

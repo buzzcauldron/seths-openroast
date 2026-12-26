@@ -35,6 +35,33 @@ Needs Python 3.9 or newer::
 
 Set ``OPENROAST_MOCK=1`` to use a simulated roaster.
 
+FreshRoast SR900 (beta)
+-----------------------
+
+Choose the SR900 in the Roaster menu, then restart Openroast. **This has not
+been tested on a real SR900 yet. Stay with the roaster, and try it empty first.**
+
+- Run it natively. Docker does not pass Bluetooth through.
+- macOS asks for permission to use Bluetooth the first time. Allow it.
+- The bean probe has to be in place. It controls the heat.
+- The roaster ends any roast after 15 minutes, cooling follows by itself.
+- If the connection drops during a roast, the roaster keeps heating at its last
+  level until Openroast reconnects or the 15 minutes are over. Use the controls
+  on the roaster.
+- During cooling the roaster sets its own fan speed.
+- Recipes made for the SR700 need adjusting. Heat, airflow and the position of
+  the temperature probe differ.
+- Connecting sets the roaster's mains voltage setting to 113-118 V. Set
+  ``OPENROAST_SR900_VOLTAGE`` to ``0`` for less or ``2`` for more, and
+  ``OPENROAST_SR900_HIGH_ALTITUDE=1`` above 3000 ft.
+
+Licenses
+--------
+
+Openroast is licensed under the GPL v3 (``LICENSE``). The SR900 driver and
+simulator are derived from `Artisan <https://artisan-scope.org>`_ and are
+licensed under the AGPL v3 or later (``openroast/static/License/LICENSE.AGPL``).
+
 The rest of this document is the original project's README. Its installers are
 for Openroast 1.2, not this fork.
 

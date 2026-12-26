@@ -8,6 +8,8 @@ services:
     environment:
       # 1 = simulated roaster, for trying the app without hardware
       OPENROAST_MOCK: "${OPENROAST_MOCK:-0}"
+      # sr700 or sr900; empty = the choice made in the Roaster menu
+      OPENROAST_ROASTER: "${OPENROAST_ROASTER:-}"
       SCREEN_SIZE: "${SCREEN_SIZE:-1280x720}"
     volumes:
       # recipes and anything saved from the app

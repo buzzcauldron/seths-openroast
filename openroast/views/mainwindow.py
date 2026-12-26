@@ -11,6 +11,8 @@ from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 from openroast.qt import QAction
 
+from openroast import roasters
+
 from openroast.views import roasttab
 from openroast.views import recipestab
 from openroast.views import aboutwindow
@@ -91,6 +93,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.fileMenu.addAction(self.saveRoastGraphAct)
         self.fileMenu.addAction(self.saveRoastGraphCSVAct)
         self.fileMenu.addSeparator()
+
+        # Create roaster menu.
+        self.roasterMenu = menubar.addMenu("&Roaster")
+        self.roasterGroup = QtGui.QActionGroup(self)
+        current = roasters.selected_model()
+        for model, label in roasters.MODELS:
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(model == current)
+            action.setData(model)
+            self.roasterGroup.addAction(action)
+            self.roasterMenu.addAction(action)
+        self.roasterGroup.triggered.connect(self.select_roaster)
+        if os.environ.get('OPENROAST_ROASTER'):
+            # The environment decides, so a choice here would do nothing.
+            self.roasterGroup.setEnabled(False)
 
         # Create help menu.
         self.helpMenu = menubar.addMenu("&Help")
@@ -193,6 +211,13 @@ class MainWindow(QtWidgets.QMainWindow):
             pass
         else:
             pass
+
+    def select_roaster(self, action):
+        if action.data() == roasters.selected_model():
+            return
+        roasters.save_model(action.data())
+        QtWidgets.QMessageBox.information(self, "Roaster changed",
+            "Restart Openroast to use the " + action.text() + ".")
 
     def open_about_window(self):
         self.aboutWindow = aboutwindow.About()
