@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [2.1.0-beta.5] - Unreleased
+## [2.1.0-beta.5] - 2026-12-28
 
 ### Safety
 - COOL works after STOP on the SR700. The roaster ignored it, and the beans stayed
