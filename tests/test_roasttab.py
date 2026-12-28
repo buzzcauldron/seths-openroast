@@ -241,6 +241,77 @@ class Tab(unittest.TestCase):
         for x, y in (((), ()), ([0, 3], [250, 250]), ([0, 9], [nan, nan])):
             self.assertEqual(Roast3D.target_path(x, y), [])
 
+    def test_more_time(self):
+        self.load(step(350, 60), step(450, 60), COOLING)
+        self.tab.update_data()
+        self.assertFalse(self.tab.moreButton.isEnabled())
+        self.tab.startButton.click()
+        self.tab.update_data()
+        self.tab.moreButton.click()
+        self.assertEqual(self.r.time_remaining, 90)
+        for _ in range(60):
+            self.tab.moreButton.click()
+        self.assertEqual(self.r.time_remaining, 900)
+
+    def test_heat_again_right_after_the_drop(self):
+        for button in ('startButton', 'moreButton'):
+            self.r.idle()
+            self.tab.clear_roast()
+            self.load(step(350, 60), step(450, 60, 5), COOLING)
+            self.tab.startButton.click()
+            self.recipe.move_to_next_section()
+            self.tab.update_data()
+            self.recipe.move_to_next_section()
+            self.assertEqual(self.r.state, 'cooling')
+            self.tab.update_data()
+            getattr(self.tab, button).click()
+            self.assertEqual(
+                (self.r.state, self.r.target_temp, self.r.fan_speed,
+                 self.r.time_remaining, self.recipe.get_current_step_number()),
+                ('roasting', 450, 5, 30, 1))
+            self.recipe.move_to_next_section()      # and it cools afterwards
+            self.assertEqual(self.r.state, 'cooling')
+
+    def test_no_heat_again_later_or_after_a_fault(self):
+        self.load(step(350, 60), COOLING)
+        self.tab.startButton.click()
+        self.tab.update_data()
+        self.tab.coolButton.click()
+        self.tab._heat = self.tab._heat[:3] + (time.monotonic() - 61,)
+        self.tab.update_data()
+        self.assertFalse(self.tab.moreButton.isEnabled())
+        with mock.patch('openroast.views.roasttab.QtWidgets.QMessageBox') as box:
+            self.tab.startButton.click()
+        box.information.assert_called_once()
+        self.assertEqual(self.r.state, 'cooling')
+        self.tab._heat = self.tab._heat[:3] + (time.monotonic(),)
+        self.r.fault = 'too hot'
+        self.assertFalse(self.tab.can_heat_again())
+
+    def test_shows_where_the_recipe_ends(self):
+        self.load(step(350, 59), step(450, 59), COOLING)
+        self.tab.update_data()
+        titles = lambda: (self.tab.targetTempTitle.text(),      # noqa: E731
+                          self.tab.totalTimeTitle.text())
+        self.assertEqual(titles(), ('TARGET TEMP, ENDS AT 450',
+                                    'TOTAL TIME, DROP AT 2:00'))
+        self.tab.startButton.click()
+        self.r.total_time, self.r.time_remaining = 40, 19
+        self.tab.moreButton.setEnabled(True)
+        self.tab.moreButton.click()
+        self.tab.update_data()
+        self.assertEqual(titles()[1], 'TOTAL TIME, DROP AT 2:30')
+        # The controls follow the recipe at once, without waiting for a flag.
+        self.r.target_temp, self.r.fan_speed = 444, 3
+        self.tab.update_data()
+        self.assertEqual((self.tab.tempSlider.value(),
+                          self.tab.tempSpinBox.value(),
+                          self.tab.targetTempLabel.text(),
+                          self.tab.fanSlider.value()), (444, 444, '444', 3))
+        self.tab.coolButton.click()
+        self.tab.update_data()
+        self.assertEqual(titles(), ('TARGET TEMP', 'TOTAL TIME'))
+
     def test_clear(self):
         self.load(step(350, 60), COOLING)
         self.tab.startButton.click()

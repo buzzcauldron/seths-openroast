@@ -12,8 +12,15 @@ import re
 import urllib.parse
 
 CRACK = 427             # deg F
-MOST_SHIFT = 25         # for a roaster whose first crack is elsewhere
-HOTTEST = 475           # no suggestion goes beyond
+MOST_SHIFT = 40         # for a roaster whose first crack is earlier
+MOST_LATER = 73         # and later: a real one was at 481
+HOTTEST = 510           # no suggestion goes beyond
+
+# The first guess climbs on until first crack, but not beyond this.
+GUESS_ENDS = 500
+GUESS_CLIMB = 8         # deg F in each step of 30 seconds
+# level: seconds from first crack to the drop
+AFTER_CRACK = {'City': 60, 'City+': 90, 'Full City': 120, 'Full City+': 150}
 
 # name: (sensor at the end, what it is)
 LEVELS = {
@@ -235,17 +242,81 @@ def climb(points):
     return tuple(result)
 
 
+def first_guess(bean, kind, level):
+    """A recipe that climbs until first crack is marked. The rest is then made
+    by after_crack(). Without a mark it cools at GUESS_ENDS."""
+    result = recipe(bean, kind, level)
+    steps = [dict(s) for s in result['steps'] if not s.get('cooling') and
+             s['targetTemp'] <= KINDS[kind][2][-1][0]]
+    while steps[-1]['targetTemp'] < GUESS_ENDS:
+        steps.append(dict(
+            targetTemp=min(GUESS_ENDS, steps[-1]['targetTemp'] + GUESS_CLIMB),
+            sectionTime=29, fanSpeed=6))
+    steps.append(dict(result['steps'][-1]))
+    result.update(
+        roastName='%s, first guess' % (bean or kind), firstGuess=level,
+        steps=steps, totalTime=sum(s['sectionTime'] for s in steps))
+    result['roastDescription']['description'] = (
+        '%s\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec '
+        'remaining.\n\nThe temperature climbs until you press 1C START at the '
+        'first cracks. From there the recipe goes on for %d seconds to %s, and '
+        'cools. That roast is saved as a recipe.\n\nStay with the roaster. '
+        'Without a mark it cools after %d\u00b0F. If you miss the first crack, or '
+        'it smokes, press COOL.' % (
+            KINDS[kind][1], AFTER_CRACK[level], level, GUESS_ENDS))
+    return result
+
+
+def after_crack(level, crack):
+    """The steps from first crack at that temperature to the end."""
+    seconds = AFTER_CRACK[level]
+    end = max(crack, min(HOTTEST, crack + LEVELS[level][0] - CRACK))
+    count = seconds // 30
+    return [dict(targetTemp=int(round(crack + (end - crack) * i / count)),
+                 sectionTime=29, fanSpeed=6)
+            for i in range(1, count + 1)] + [
+                dict(cooling=True, sectionTime=180, fanSpeed=9)]
+
+
+def from_roast(name, level, targets, fans):
+    """The recipe that a roast followed. targets and fans: for each second
+    until the drop."""
+    steps = []
+    for target, fan in zip(targets, fans):
+        if target != target or not fan:
+            continue
+        last = steps[-1] if steps else None
+        if last and (last['targetTemp'], last['fanSpeed']) == (target, fan):
+            last['sectionTime'] += 1
+        elif last and last['sectionTime'] < 3:      # on the way to a new value
+            last.update(targetTemp=int(target), fanSpeed=int(fan))
+        else:
+            steps.append(dict(targetTemp=int(target), fanSpeed=int(fan),
+                              sectionTime=0))       # lasts a second more
+    steps.append(dict(cooling=True, sectionTime=180, fanSpeed=9))
+    return dict(
+        roastName=name, creator="Seth's Openroast",
+        roastDescription=dict(roastType=level, description=(
+            'Made from your own roast, with first crack where you marked it.'
+            '\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at '
+            '5sec remaining.')),
+        bean=dict(region='', country='', source=dict(reseller='', link='')),
+        totalTime=sum(s['sectionTime'] for s in steps), steps=steps)
+
+
 def recipe(bean, kind, level, crack=None):
     """crack: what the sensor of this roaster read at first crack, if known."""
     _, why, steps = KINDS[kind]
     shift = 0
     if crack is not None:
-        shift = int(round(min(MOST_SHIFT, max(-MOST_SHIFT, crack - CRACK))))
+        shift = int(round(min(MOST_LATER, max(-MOST_SHIFT, crack - CRACK))))
     end = LEVELS[level][0]
     # Two last steps go from there to the end of that degree of roast.
     middle = (steps[-1][0] + end) // 2 + 2
     steps = ((250, 30, 9),) + tuple(
-        (temp + shift, seconds, fan) for temp, seconds, fan in
+        # The start stays as it is, all of the shift is there at first crack.
+        (int(round(temp + shift * min(1, max(0, (temp - 250) / (CRACK - 250))))),
+         seconds, fan) for temp, seconds, fan in
         climb(steps + ((middle, 75, 6), (end, 75, 6))))
     result = [dict(targetTemp=max(250, min(HOTTEST, temp)), sectionTime=seconds,
                    fanSpeed=fan) for temp, seconds, fan in steps]
@@ -257,7 +328,7 @@ def recipe(bean, kind, level, crack=None):
         'roaster, listen for the cracks, and press COOL when it is done, '
         'whatever the clock says.' % (
             why, LEVELS[level][1], CRACK + shift,
-            ', as in your own roasts' if crack is not None else
+            ', as you entered it or marked it' if crack is not None else
             '; yours can differ'))
     return dict(
         roastName='%s, %s' % (bean or kind, level),

@@ -417,6 +417,133 @@ class WithTab(Home):
                         ends.append(temps[-1])
             self.assertEqual(ends, [444, 452, 460, 468])
 
+    def test_late_first_crack(self):
+        # 481 was measured on a real SR700.
+        for kind in suggest.KINDS:
+            for level in suggest.LEVELS:
+                made = suggest.recipe('x', kind, level, crack=481)
+                validate_recipe(made)
+                temps = [s['targetTemp'] for s in made['steps'][:-1]]
+                self.assertEqual(temps, sorted(temps))
+                self.assertLessEqual(temps[1], 290)
+                self.assertLessEqual(
+                    max(b - a for a, b in zip(temps, temps[1:])), 35)
+                self.assertTrue(481 < temps[-1] <= suggest.HOTTEST)
+        self.assertGreater(suggest.GUESS_ENDS, 481)
+        dialog = roastdialogs.SuggestDialog(None, 'SR700')
+        dialog.known.setValue(481)
+        self.assertEqual(dialog.known.value(), 481)
+
+    def test_first_guess(self):
+        for kind in suggest.KINDS:
+            for level in suggest.LEVELS:
+                guess = suggest.first_guess('x', kind, level)
+                validate_recipe(guess)
+                temps = [s['targetTemp'] for s in guess['steps'][:-1]]
+                self.assertEqual(temps, sorted(temps))
+                self.assertLessEqual(max(b - a for a, b in zip(temps, temps[1:])), 25)
+                self.assertEqual(temps[-1], suggest.GUESS_ENDS)
+                self.assertTrue(guess['steps'][-1]['cooling'])
+                for crack in (390, 427, 460, 485, 520):
+                    rest = suggest.after_crack(level, crack)
+                    validate_recipe(dict(steps=rest))
+                    self.assertTrue(rest[-1]['cooling'])
+                    self.assertLessEqual(rest[-2]['targetTemp'],
+                                         max(crack, suggest.HOTTEST))
+                    self.assertGreaterEqual(rest[0]['targetTemp'], crack)
+
+    def guess_until(self, crack):
+        """Roast a first guess, the sensor exactly at the target."""
+        self.tab.recipes.load_recipe_json(
+            suggest.first_guess('Peru', suggest.OTHER, 'City+'))
+        self.tab.load_recipe_into_roast_tab()
+        self.r.roast()
+        for _ in range(900):
+            self.second()
+            if self.r.current_temp >= crack:
+                return
+        self.fail('never got there')
+
+    def second(self):
+        self.r.current_temp = self.r.target_temp
+        self.tab.update_data()
+        if self.r.state == 'roasting':
+            self.g.graph_tick()
+        if self.r.time_remaining > 0:
+            self.r.time_remaining -= 1
+        else:
+            self.tab.recipes.move_to_next_section()
+
+    def test_first_guess_builds_from_first_crack(self):
+        self.guess_until(456)
+        for _ in range(8):
+            self.second()
+        self.tab.eventButtons['1C START'].click()
+        self.assertIn('First crack at 456', self.tab.alarmButton.text())
+        self.assertEqual(len(self.tab.sectionBars),
+                         self.tab.recipes.get_num_recipe_sections())
+        heat = 0
+        while self.r.state == 'roasting':
+            self.second()
+            heat += 1
+            self.assertLess(heat, 120)
+        self.assertTrue(85 <= heat <= 95, heat)
+        self.assertEqual(self.r.state, 'cooling')
+        while self.r.state == 'cooling':
+            self.second()
+        self.tab.update_data()
+        folder = os.path.join(store.folder(), 'Recipes', 'My Recipes')
+        saved, = os.listdir(folder)
+        with open(os.path.join(folder, saved)) as f:
+            made = json.load(f)
+        validate_recipe(made)
+        self.assertNotIn('firstGuess', made)
+        temps = [s['targetTemp'] for s in made['steps'][:-1]]
+        self.assertEqual(temps[-1], 456 + 25)
+        self.assertEqual(temps, sorted(temps))
+
+    def test_first_guess_mark_removed(self):
+        self.guess_until(440)
+        steps = self.tab.recipes.get_current_recipe()['steps']
+        now = self.tab.recipes.get_current_step_number()
+        button = self.tab.eventButtons['1C START']
+        button.click()
+        button.click()
+        after = self.tab.recipes.get_current_recipe()['steps']
+        self.assertEqual(after[-(len(steps) - now - 1):], steps[now + 1:])
+        self.assertEqual(self.r.state, 'roasting')
+
+    def test_first_guess_too_early_and_other_recipes(self):
+        self.guess_until(330)
+        before = self.tab.recipes.get_current_recipe()
+        self.tab.eventButtons['1C START'].click()
+        self.assertEqual(self.tab.recipes.get_current_recipe(), before)
+        self.r.idle()
+        self.tab.clear_roast()
+        plain = suggest.recipe('x', suggest.OTHER, 'City')
+        self.tab.recipes.load_recipe_json(plain)
+        self.tab.load_recipe_into_roast_tab()
+        self.r.roast()
+        self.r.current_temp = 430
+        self.second()
+        self.tab.eventButtons['1C START'].click()
+        self.assertEqual(self.tab.recipes.get_current_recipe(), plain)
+
+    def test_first_guess_without_a_mark_cools(self):
+        self.guess_until(suggest.GUESS_ENDS)
+        for _ in range(31):
+            self.second()
+        self.assertEqual(self.r.state, 'cooling')
+
+    def test_known_first_crack(self):
+        dialog = roastdialogs.SuggestDialog(None, 'SR700')
+        [b for b in dialog.levels.buttons() if b.text() == 'City+'][0].click()
+        dialog.known.setValue(457)
+        self.assertEqual(dialog.recipe['steps'][-2]['targetTemp'], 482)
+        dialog.guessing.setChecked(True)
+        self.assertEqual(dialog.recipe['firstGuess'], 'City+')
+        self.assertIn('at most', dialog.says.text())
+
     def test_origins(self):
         for origin, (kind, _) in suggest.ORIGINS.items():
             self.assertEqual(suggest.origin_of('x %s y' % origin), origin)

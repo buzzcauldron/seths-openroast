@@ -577,6 +577,22 @@ class SuggestDialog(Dialog):
         self.found = self.text('')
         self.found.hide()
         row = QtWidgets.QHBoxLayout()
+        self.known = QtWidgets.QSpinBox()
+        self.known.setRange(suggest.CRACK - suggest.MOST_SHIFT - 1,
+                            suggest.CRACK + suggest.MOST_LATER)
+        self.known.setSpecialValueText('not known')     # the lowest value
+        self.known.setSuffix('\u00b0F')
+        if self.crack is not None:
+            self.known.setValue(max(self.known.minimum() + 1,
+                                    int(round(self.crack))))
+        form.addRow(QtWidgets.QLabel('First crack at'), self.known)
+        self.guessing = QtWidgets.QPushButton(
+            'FIRST GUESS: CLIMB UNTIL I MARK FIRST CRACK')
+        self.guessing.setObjectName('viewButton')
+        self.guessing.setCheckable(True)
+        self.guessing.setAutoDefault(False)
+        self.guessing.toggled.connect(lambda _on: self.show_recipe())
+        self.body.addWidget(self.guessing)
         self.levels = QtWidgets.QButtonGroup(self)
         for level in suggest.LEVELS:
             button = QtWidgets.QPushButton(level)
@@ -595,6 +611,7 @@ class SuggestDialog(Dialog):
         self.bean.editTextChanged.connect(self.guess)
         self.kind.currentTextChanged.connect(self.usual_level)
         self.levels.buttonClicked.connect(lambda _: self.show_recipe())
+        self.known.valueChanged.connect(lambda _: self.show_recipe())
         self.usual_level()
 
     def name(self):
@@ -642,11 +659,16 @@ class SuggestDialog(Dialog):
         self.show_recipe()
 
     def show_recipe(self):
-        self.recipe = suggest.recipe(
-            self.name(), self.kind.currentText(),
-            self.levels.checkedButton().text(), self.crack)
+        chosen = (self.name(), self.kind.currentText(),
+                  self.levels.checkedButton().text())
+        guess = self.guessing.isChecked()
+        self.known.setEnabled(not guess)
+        crack = self.known.value()
+        self.recipe = (suggest.first_guess(*chosen) if guess else suggest.recipe(
+            *chosen, crack=crack if crack > self.known.minimum() else None))
         steps = [s for s in self.recipe['steps'] if not s.get('cooling')]
-        text = 'Heat for %s, up to %d\u00b0F.\n\n%s' % (
+        text = '%s %s, up to %d\u00b0F.\n\n%s' % (
+            'Heat for at most' if guess else 'Heat for',
             clock(sum(s['sectionTime'] + 1 for s in steps)),
             max(s['targetTemp'] for s in steps),
             self.recipe['roastDescription']['description'])

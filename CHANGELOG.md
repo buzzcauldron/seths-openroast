@@ -49,6 +49,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   first crack you marked in earlier roasts, if learning is on. It knows 37
   origins and their regions, washed, natural, honey, wet-hulled and decaf. It is
   also a button in the Recipes tab.
+- **First guess** in that window: the recipe climbs until you mark first crack,
+  plans the rest from the temperature you marked it at, cools, and saves what was
+  roasted as a recipe. A first crack you already know can be typed in instead.
+- Suggestions allow for a first crack up to 500 °F on the roaster's own sensor. One
+  real SR700 had it at 481. The start of the recipe stays as it is.
 - **Paste a Bean Page or Link** in that window reads the origin, process and
   recommended roast from the text of a seller's page that you copied, or just the
   name from its link. It fetches nothing.
@@ -76,6 +81,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Target temperature on the graph, and a readout under the mouse.
 - Roasts of a minute or more are saved in `Documents/Openroast/Roasts`, those with
   the simulated roaster in `Simulated Roasts`.
+- The boxes above the controls show the temperature the recipe ends at and the time
+  of the drop. Both follow a marked first crack, more time and the sliders.
+- **+0:30** makes the present step longer. In the first minute of cooling it, or
+  ROAST, goes back to the last heat for 30 seconds. ROAST used to go on with a
+  target of 150, without any heat. Not after a fault.
 - Alarms at a temperature, or a time after the start or an event. They beep and
   show a text, and can also press COOL.
 - Second thermometer on a USB serial port, with a sketch for an Arduino. It is

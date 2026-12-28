@@ -10,6 +10,7 @@ import ctypes
 
 # How long the COOL button cools, as in the first versions of Openroast.
 COOL_SECONDS = 180
+LONGEST_STEP = 900
 
 
 class RecipeError(ValueError):
@@ -192,6 +193,40 @@ class Recipe(object):
                 self.recipeLoaded.value = 0
                 self.roaster.cool()
                 self.roaster.time_remaining = COOL_SECONDS
+
+    def more_time(self, seconds):
+        """Make the present step longer, while roasting."""
+        with self._step_lock:
+            if self.roaster.get_roaster_state() == 'roasting':
+                self.roaster.time_remaining = min(
+                    LONGEST_STEP, self.roaster.time_remaining + seconds)
+
+    def heat_again(self, step, target, fan, seconds):
+        """Go back from the cooling to the end of the heat."""
+        with self._step_lock:
+            if self.check_recipe_loaded():
+                self.currentRecipeStep.value = step
+            self.roaster.target_temp = target
+            self.roaster.fan_speed = fan
+            self.roaster.time_remaining = seconds
+            self.roaster.roast()
+
+    def replace_rest(self, steps):
+        """Go on with these steps at once, in the middle of a roast. Returns if
+        it did. What was roasted so far stays as it was."""
+        with self._step_lock:
+            if (not self.check_recipe_loaded() or
+                    self.roaster.get_roaster_state() != 'roasting'):
+                return False
+            recipe, now = self._recipe(), self.currentRecipeStep.value
+            present = recipe['steps'][now]
+            present['sectionTime'] = max(
+                0, present['sectionTime'] - self.roaster.time_remaining)
+            recipe['steps'] = recipe['steps'][:now + 1] + list(steps)
+            self.load_recipe_json(recipe)
+            self.currentRecipeStep.value = now + 1
+            self.load_current_section()
+            return True
 
     def cool_beans(self):
         """End the roast early and cool.

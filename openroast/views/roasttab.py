@@ -18,6 +18,8 @@ from openroast import roasters
 from openroast import sr700
 from openroast import sr900
 from openroast import store
+from openroast import suggest
+from openroast.controllers.recipe import validate_recipe
 from openroast.views import customqtwidgets
 from openroast.views import roastdialogs
 from openroast.views import vector
@@ -36,6 +38,8 @@ def signals_blocked(*widgets):
 
 class RoastTab(QtWidgets.QWidget):
     TIME_WITHOUT_RECIPE = 300       # seconds, if none was set
+    MORE = 30               # seconds that the button adds
+    HEAT_AGAIN = 60         # seconds in which a roast that cools can go on
 
     CONTINUE = 120          # seconds in which a roast can be continued
 
@@ -49,6 +53,8 @@ class RoastTab(QtWidgets.QWidget):
         # Use a blinker for connect_state == CS_CONNECTING...
         self._connecting_blinker = True
         self._shown_fault = None
+        self._climb = None          # what a first guess would have gone on with
+        self._heat = None           # (step, target, fan, when) of the last heat
         self._last_state = None
         # A second thermometer, and if it is in the beans or in the air.
         self.thermometer = None
@@ -177,8 +183,27 @@ class RoastTab(QtWidgets.QWidget):
             ahead += [(s['sectionTime'] + 1, None if s.get('cooling') else
                        s.get('targetTemp') or 150, s['fanSpeed'])
                       for s in steps]
+        self.show_end(ahead, state)
         beans = self.temperatures()[0]
         graph.set_plan(ahead, float('nan') if beans is None else beans)
+
+    def show_end(self, ahead, state):
+        """Where the recipe ends, as it is now: a mark, more time or a slider
+        can change it."""
+        heat = []
+        for seconds, target, _ in ahead:
+            if target is None:
+                break
+            heat.append((seconds, target))
+        target, total = 'TARGET TEMP', 'TOTAL TIME'
+        if heat and (state == 'roasting' or self.recipes.check_recipe_loaded()):
+            if len(heat) > 1:
+                target += ', ENDS AT %d' % heat[-1][1]
+            began = self.roaster.total_time if state == 'roasting' else 0
+            total += ', DROP AT ' + customqtwidgets.clock(
+                began + sum(seconds for seconds, _ in heat))
+        self.targetTempTitle.setText(target)
+        self.totalTimeTitle.setText(total)
 
     def keep_session(self):
         """Remember the roast under way, in case Openroast ends."""
@@ -283,6 +308,7 @@ class RoastTab(QtWidgets.QWidget):
             self.graphWidget.mark('DROP')       # it went on after all
         if state not in ('roasting', 'cooling'):
             self.graphWidget.autosave()
+            self.save_first_guess()
             if before in ('roasting', 'cooling'):
                 store.end_session()
 
@@ -291,7 +317,73 @@ class RoastTab(QtWidgets.QWidget):
             self.cool_beans()
 
     def mark_event(self, name):
-        self.eventButtons[name].setChecked(self.graphWidget.mark(name))
+        marked = self.graphWidget.mark(name)
+        self.eventButtons[name].setChecked(marked)
+        if name == '1C START':
+            try:
+                self.follow_first_crack(marked)
+            except Exception:       # the roast goes on as it was planned
+                logging.exception('the rest could not be planned')
+
+    def follow_first_crack(self, marked):
+        """A first guess: plan the rest from where first crack is."""
+        if (not self.recipes.check_recipe_loaded() or
+                self.roaster.get_roaster_state() != 'roasting'):
+            return
+        recipe = self.recipes.get_current_recipe()
+        level = recipe.get('firstGuess')
+        if level not in suggest.LEVELS:
+            return
+        if marked:
+            # The control's own sensor, over some seconds: it jumps.
+            latest = [t for t in self.graphWidget.builtInValueList[-7:]
+                      if t is not None]
+            if not latest:
+                return
+            crack = sorted(latest)[len(latest) // 2]
+            if crack < suggest.CRACK - suggest.MOST_SHIFT:
+                self.say('Too cool for first crack: the recipe goes on.')
+                return
+            now = self.recipes.get_current_step_number()
+            self._climb = recipe['steps'][now + 1:]
+            rest = suggest.after_crack(level, crack)
+            text = 'First crack at %d\u00b0. Cools in %s.' % (
+                crack, customqtwidgets.clock(sum(
+                    s['sectionTime'] + 1 for s in rest[:-1])))
+        elif self._climb:
+            rest, self._climb = self._climb, None
+            text = 'Mark removed: it climbs on.'
+        else:
+            return
+        if self.recipes.replace_rest(rest):
+            self.recreate_progress_bar()
+            self.update_controllers()
+            self.say(text)
+
+    def say(self, text):
+        self.alarmButton.setText(text)
+        self.alarmButton.show()
+
+    def save_first_guess(self):
+        """After the drop: what was roasted becomes a recipe."""
+        graph, recipe = self.graphWidget, self.recipes.get_current_recipe()
+        level = recipe.get('firstGuess') if recipe else None
+        if not self._climb or '1C START' not in graph.events or (
+                level not in suggest.LEVELS):
+            return
+        self._climb = None
+        end = graph.events.get('DROP', len(graph.targetValueList))
+        name = recipe['roastName'].replace('first guess', 'my ' + level)
+        try:
+            made = suggest.from_roast(name, level, graph.targetValueList[:end],
+                                      graph.fanValueList[:end])
+            validate_recipe(made)
+            store.save_recipe(made)
+        except (OSError, ValueError, KeyError):
+            logging.exception('the first guess was not saved')
+            self.say('The recipe of this roast could not be saved.')
+        else:
+            self.say('Saved in My Recipes: ' + name)
 
     def save_roast_graph(self):
         self.graphWidget.save_roast_graph()
@@ -301,6 +393,7 @@ class RoastTab(QtWidgets.QWidget):
 
     def update_data(self):
         self.follow_roast_state()
+        self.remember_heat()
         if self._session and (self._last_state != 'cooling' or
                               time.monotonic() > self._offer_ends):
             self._session = None
@@ -316,9 +409,11 @@ class RoastTab(QtWidgets.QWidget):
             except Exception:       # the page then says it is out of date
                 logging.exception('nothing for the phone')
 
-        # Update timers.
+        # Update timers. The recipe can have moved on just now.
         self.update_section_time()
         self.update_total_time()
+        self.update_target_temp()
+        self.update_fan_info()
 
         # Update current section progress bar.
         if(self.recipes.check_recipe_loaded()):
@@ -492,6 +587,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create target temp gauge.
         self.targetTempLabel = QtWidgets.QLabel()
         targetTemp = self.create_info_box("TARGET TEMP", "tempGuage", self.targetTempLabel)
+        self.targetTempTitle = targetTemp.title
         guageWindow.addWidget(targetTemp, 0, 1)
 
         # Create current time.
@@ -502,6 +598,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create totalTime.
         self.totalTimeLabel = QtWidgets.QLabel()
         totalTime = self.create_info_box("TOTAL TIME", "timeWindow", self.totalTimeLabel)
+        self.totalTimeTitle = totalTime.title
         guageWindow.addWidget(totalTime, 1, 1)
 
         return guageWindow
@@ -525,6 +622,14 @@ class RoastTab(QtWidgets.QWidget):
         self.stopButton.setObjectName("stopButton")
         self.stopButton.clicked.connect(self.roaster.idle)
         buttonPanel.addWidget(self.stopButton, 0, 2)
+
+        self.moreButton = QtWidgets.QPushButton("+0:30")
+        self.moreButton.setObjectName("smallButton")
+        self.moreButton.setToolTip(
+            '30 seconds more of this step. In the first minute of cooling: '
+            'back to the last heat for 30 seconds.')
+        self.moreButton.clicked.connect(self.more_heat)
+        buttonPanel.addWidget(self.moreButton, 1, 0, 1, 3)
 
         return buttonPanel
 
@@ -742,6 +847,7 @@ class RoastTab(QtWidgets.QWidget):
         self.update_total_time()
 
         # Clear roast graph.
+        self._heat = self._climb = None
         self.graphWidget.clear_graph()
         for button in self.eventButtons.values():
             button.setChecked(False)
@@ -765,7 +871,40 @@ class RoastTab(QtWidgets.QWidget):
         self.recipes.cool_beans()
         self.update_controllers()
 
+    def remember_heat(self):
+        state = self.roaster.get_roaster_state()
+        if state == 'roasting' and self.roaster.target_temp > 150:
+            self._heat = (self.recipes.currentRecipeStep.value,
+                          self.roaster.target_temp, self.roaster.fan_speed,
+                          time.monotonic())
+        self.moreButton.setEnabled(state == 'roasting' or self.can_heat_again())
+
+    def can_heat_again(self):
+        return (self.roaster.get_roaster_state() == 'cooling' and
+                self._heat is not None and not self._shown_fault and
+                not getattr(self.roaster, 'fault', None) and
+                time.monotonic() - self._heat[3] < self.HEAT_AGAIN)
+
+    def more_heat(self, _checked=False):
+        if self.can_heat_again():
+            self.recipes.heat_again(*self._heat[:3], self.MORE)
+            self.update_controllers()
+        else:
+            self.recipes.more_time(self.MORE)
+            self.update_section_time()
+
     def start_roast(self, _checked=False):
+        if (self.roaster.get_roaster_state() == 'cooling' and
+                self.roaster.target_temp <= 150):
+            # Roasting at 150 would only blow air and call it a roast.
+            if self.can_heat_again():
+                self.more_heat()
+            else:
+                QtWidgets.QMessageBox.information(
+                    self, 'Cooling', 'The beans are cooling, and there is no '
+                    'target. Set a target temperature to heat them again, or '
+                    'wait for the end of the cooling.')
+            return
         # With no time left it would stop again within two seconds.
         if (self.roaster.time_remaining < 1 and
                 not self.recipes.check_recipe_loaded()):
