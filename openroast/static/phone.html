@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Openroast">
+<meta name="theme-color" content="#000000">
+<title>Seth's Openroast</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:#fff;font:15px ui-monospace,Menlo,"Roboto Mono",monospace}
+body{display:flex;flex-direction:column;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));min-height:100%}
+header{display:flex;justify-content:space-between;color:#b0b0b0;letter-spacing:.08em}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big div{border:1px solid #555;padding:8px 10px}
+.big b{display:block;font-weight:300;font-size:38px;line-height:1.15;font-variant-numeric:tabular-nums}
+small{color:#b0b0b0;font-size:12px}
+canvas{flex:1;min-height:200px;width:100%}
+#row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#b0b0b0;font-size:13px}
+#say{display:none;background:#fff;color:#000;padding:12px;text-align:center;overflow-wrap:anywhere}
+button{font:inherit;font-size:20px;letter-spacing:.1em;color:#fff;background:#000;border:1px solid #fff;padding:16px;border-radius:0;width:100%}
+button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#444}
+@media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
+</style></head><body>
+<header><span>SETH'S OPENROAST</span><span id="state">...</span></header>
+<div id="say" role="alert"></div>
+<div class="big">
+<div><small>BEANS °F</small><b id="beans">--</b></div><div><small>TARGET °F</small><b id="target">--</b></div>
+<div><small>TIME</small><b id="time">--</b></div><div><small>RATE °F/MIN</small><b id="ror">--</b></div></div>
+<canvas id="graph" role="img" aria-label="Temperature over time"></canvas>
+<div id="row"></div>
+<button id="cool" disabled>COOL</button>
+<script>
+const $=id=>document.getElementById(id),clock=s=>Math.floor(s/60)+':'+String(Math.round(s)%60).padStart(2,'0');
+let last=null,seen=0,sure=0,alarmed='';
+function draw(d){
+  const c=$('graph'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  c.width=w*r;c.height=h*r;const g=c.getContext('2d');g.scale(r,r);
+  const L=34,B=20,T=16,x=s=>L+(w-L-6)*s/d.length,y=t=>T+(h-T-B)*(1-(t-150)/400);
+  g.font='11px ui-monospace,Menlo,monospace';g.lineWidth=1;
+  for(let t=150;t<=550;t+=100){g.strokeStyle='#333';g.beginPath();g.moveTo(L,y(t));g.lineTo(w-6,y(t));g.stroke();g.fillStyle='#b0b0b0';g.fillText(t,4,y(t)+4)}
+  const step=d.length>900?300:d.length>480?180:60;
+  for(let s=0;s<=d.length;s+=step){g.strokeStyle='#333';g.beginPath();g.moveTo(x(s),T);g.lineTo(x(s),h-B);g.stroke();g.fillStyle='#b0b0b0';g.fillText(clock(s),Math.min(x(s)-8,w-32),h-5)}
+  g.save();g.beginPath();g.rect(L,0,w-L,h-B);g.clip();
+  const line=(p,color,width,dash)=>{if(!p.length)return;g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash||[]);g.beginPath();p.forEach((q,i)=>i?g.lineTo(x(q[0]),y(q[1])):g.moveTo(x(q[0]),y(q[1])));g.stroke();g.setLineDash([])};
+  line(d.reference,'#808080',1.5);
+  let a=0,steps=[];for(const [end,t] of d.plan){if(t!==null)steps.push([a,t],[end,t]);a=end}
+  line(steps,'#b0b0b0',1,[4,3]);line(d.projected,'#e8b08a',2);line(d.curve,'#fff',2.2);
+  for(const [n,s] of Object.entries(d.events)){line([[s,150],[s,550]],'#808080',1,[1,3]);g.save();g.translate(x(s)+11,h-B-4);g.rotate(-Math.PI/2);g.fillStyle='#fff';g.fillText(n,0,0);g.restore()}
+  const p=d.curve[d.curve.length-1];if(p){g.strokeStyle='#fff';g.lineWidth=1;g.strokeRect(x(p[0])-5,y(p[1])-5,10,10)}
+  g.restore();
+}
+function say(text){$('say').textContent=text;$('say').style.display=text?'block':'none'}
+function show(){
+  const lost=Date.now()-seen>4000||!last||last.age>4;
+  if(lost){say('NO CONNECTION TO THE COMPUTER. GO AND LOOK AT THE ROASTER.');$('state').textContent='LOST';$('cool').disabled=true;document.querySelectorAll('.big b').forEach(b=>b.style.opacity=.35);return}
+  const d=last;document.querySelectorAll('.big b').forEach(b=>b.style.opacity=1);
+  $('state').textContent=d.connected?d.state.toUpperCase():'NO ROASTER';
+  $('beans').textContent=d.beans===null?'--':Math.round(d.beans);$('target').textContent=d.state==='roasting'?d.target:'--';
+  $('time').textContent=clock(d.seconds);$('ror').textContent=d.ror===null?'--':(d.ror>0?'+':'')+d.ror;
+  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
+  const text=d.fault||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
+  $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
+  draw(d);
+}
+async function ask(){
+  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),3000);
+  try{const a=await fetch('state',{signal:stop.signal,cache:'no-store'});if(a.ok){last=await a.json();if(last.state)seen=Date.now()}}catch(e){}
+  clearTimeout(t);show();setTimeout(ask,1000);
+}
+$('cool').onclick=async()=>{
+  if(Date.now()>sure){sure=Date.now()+3000;$('cool').textContent='TAP AGAIN TO COOL';$('cool').className='sure';return}
+  sure=0;try{const a=await fetch('cool',{method:'POST',headers:{'X-Openroast':'1'}});if(!a.ok)throw 0;$('cool').textContent='SENT'}catch(e){say('COOL DID NOT GET THROUGH. PRESS IT ON THE ROASTER.')}
+};
+addEventListener('resize',()=>last&&show());ask();
+</script></body></html>

@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0-beta.4] - Unreleased
 
 ### Safety
 - COOL ends the recipe and cools for three minutes, as in the first versions of
@@ -17,30 +17,80 @@ This project follows [Semantic Versioning](https://semver.org/).
   gets hotter far above the target with the heat off.
 - SR700: one impossible temperature no longer stops the heat and the fan in the
   middle of a roast.
+- SR700: if Openroast is killed or crashes, its remaining process cools the
+  roaster and ends. It used to go on heating with nothing left to stop it.
+- Only one Openroast at a time can use the SR700.
 
 ### Added
+- If Openroast is closed or ends during a roast, opening it again within 15
+  minutes connects, goes on cooling and shows the roast. For two minutes the
+  roast can be continued with a button; the heat never comes back by itself.
+- Packages for macOS (Apple silicon) and Linux that need no Python, and look for
+  new versions, install them if you agree, and restart. Never during a roast.
 - Buttons to mark charge, dry end, first crack and second crack on the graph.
   The end of the heat is marked by itself.
 - Time and share of the drying, browning and development phases.
 - Reference roast: an earlier roast shown behind the current one, aligned at the
   charge.
-- 3D button on the graph: the current roast turning in front of earlier ones.
+- The target line shows the whole recipe from the beginning, and only changes
+  if you change the target, the time or the step.
+- Projected rest of the roast, in orange, to the end of the cooling. A model of
+  the roaster is fitted to the readings while they come in, begins with what
+  your last three roasts of the same bean showed, and runs the real heat
+  control ahead over the recipe. On 18 published SR700 roasts it missed by 3.6
+  degrees on average two minutes ahead; the recipe's own target missed by 3.1,
+  so it helps most when a roast does not follow its recipe.
+- Learning from earlier roasts can be turned off: **Roast > Learn From Earlier
+  Roasts**.
+- **Roast > Improve Projection** fits the projection to five or more of your own
+  roasts, and keeps the result only if it does better on roasts it held back.
+- **Roast > Suggest a Roast**: enter a bean, choose a degree of roast from City
+  to Full City+, and load or save the recipe. For the SR700. It moves with the
+  first crack you marked in earlier roasts, if learning is on.
+- Seven recipes in Starting Points, one per origin. Their temperatures come from
+  60 published SR700 roasts; the differences between origins are common advice.
+  None has been roasted.
+- **Roast > Phone View**: the roast on an iPhone or Android phone in the same
+  network, in its browser, with a COOL button. Off by default. It cannot heat.
+- Score of the projection: how often the temperature was within 10 degrees of
+  what was projected two minutes before, and the mean error. For the roast, in
+  the roast log, and for each bean.
+- Saved roasts also have the sensor, the heat level and the fan speed.
+- The scale of the rate of rise has room for the start and the cooling.
+- Heat level, distance from the target and the time until it is reached.
+- Three views of the graph: STD, the temperature curve alone as in Openroast
+  1.2, DETAIL, and 3D.
+- The axes stay as they are during a roast.
+- 3D view, a flight plan. Each roast is a path through
+  time, temperature and rate of rise, with its events, target and projection.
 - Target temperature on the graph, and a readout under the mouse.
 - Roasts of a minute or more are saved in `Documents/Openroast/Roasts`, those with
   the simulated roaster in `Simulated Roasts`.
+- Alarms at a temperature, or a time after the start or an event. They beep and
+  show a text, and can also press COOL.
+- Second thermometer on a USB serial port, with a sketch for an Arduino. It is
+  shown, saved and used for alarms, but never controls the heat.
+- Air temperature on the graph, from the SR900 or with a second thermometer.
+- Artisan files (`.alog`) can be opened as the reference roast.
+- Notes with bean, weights, loss and rating for each roast, a roast log, and a
+  list of beans that shows how much is left.
+- P, I and D of the SR700's heat control can be changed in the Roaster menu.
 - "SR700: cool between heat pulses" in the Roaster menu, for SR700s that ignore
   heat off and overheat (Roastero/Openroast issue 73). Off by default, and not
   yet tested on a real roaster.
 
 ### Changed
 - The title is Seth's Openroast.
-- New black and white look with a pixel font.
+- New look in thin white lines on black, after the computer displays in 1970s
+  films.
 - Temperature and rate of rise have a panel each.
-- The graph CSV file has two more columns: `Target,Event`.
+- The graph CSV file has three more columns: `Target,Event,Air`.
 - The SR700 driver, `freshroastsr700` 0.2.4, is now part of Openroast as
   `openroast/sr700.py` (MIT license) and no longer a dependency.
 
 ### Fixed
+- The target line and the projection count the extra second that every recipe step
+  takes. They were up to 80 seconds early at the end of a recipe with many steps.
 - The roast tab stopped updating during a step of zero seconds.
 - Sections longer than 15 minutes were cut to 15 minutes.
 - Refreshing the roast tab no longer writes times, temperatures and fan speeds

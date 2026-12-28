@@ -5,7 +5,11 @@ The ideas here (spike-rejecting live smoothing and a rate-of-rise curve)
 are modelled on what the Artisan roaster scope does, but this is an
 independent implementation, not copied Artisan code.
 """
+import ast
 import csv
+import json
+import math
+import os
 from collections import deque
 
 
@@ -17,7 +21,10 @@ class LiveSmoother(object):
     jitter. Returns NaN, drawn as a gap, until there is a usable reading.
     """
 
+    HOLD = 10       # unusable samples until the curve has a gap
+
     def __init__(self, median_size=5, mean_size=3):
+        self._missing = 0
         self._median = deque(maxlen=median_size)
         self._mean = deque(maxlen=mean_size)
         self._last = None
@@ -28,6 +35,11 @@ class LiveSmoother(object):
         if (isinstance(value, (int, float)) and
                 self.VALID[0] < value <= self.VALID[1]):
             self._last = value
+            self._missing = 0
+        else:
+            self._missing += 1
+            if self._missing > self.HOLD:
+                self.reset()
         if self._last is None:
             return float('nan')
         self._median.append(self._last)
@@ -75,6 +87,80 @@ class RorTracker(object):
         return sum(self._recent) / len(self._recent)
 
 
+# The axes of all graphs. They stay as they are during a roast.
+TEMPS = (150, 550)      # deg F
+RATES = (-400, 400)     # deg F/min, see squeeze()
+LENGTH = 720            # seconds, without a longer recipe
+
+
+def squeeze(rate):
+    """Place of a rate on its axis: nearly even around 0, where a roast is
+    steered, and closer and closer beyond, for the start and the cooling."""
+    room = 40.0 if rate > 0 else 10.0
+    return room * math.asinh(rate / room)
+
+
+def unsqueeze(place):
+    room = 40.0 if place > 0 else 10.0
+    return room * math.sinh(place / room)
+
+
+def axis_end(end, values, step):
+    """end, or if a value is beyond it, the next multiple of step."""
+    beyond = max(values, default=end)
+    return end if beyond <= end else -(-beyond // step) * step
+
+
+def axis_start(start, values, step):
+    beyond = min(values, default=start)
+    return start if beyond >= start else beyond // step * step
+
+
+def even(values, reach=8):
+    """Values averaged with their neighbors, for drawing only. The reach gets
+    shorter towards the ends and next to gaps, so nothing lags behind."""
+    result, total, count = [], [0.0], len(values)
+    gaps = [0] * count                  # samples since the last gap
+    for i, value in enumerate(values):
+        there = value == value
+        total.append(total[-1] + (value if there else 0.0))
+        gaps[i] = (gaps[i - 1] if i else 0) + 1 if there else 0
+    after = 0
+    for i in range(count - 1, -1, -1):
+        after = after + 1 if gaps[i] else 0
+        if not after:
+            result.append(values[i])
+            continue
+        n = min(reach, after - 1, gaps[i] - 1)
+        result.append((total[i + n + 1] - total[i - n]) / (2 * n + 1))
+    return result[::-1]
+
+
+def runs(targets):
+    """[(end, target)] of a list with a target, or NaN, for every second."""
+    result = []
+    for second, target in enumerate(targets, 1):
+        target = target if target == target else None
+        if result and result[-1][1] == target:
+            result[-1] = second, target
+        else:
+            result.append((second, target))
+    return result
+
+
+def same_plan(a, b, now, slack=5):
+    """Do two plans, [(end, target)], agree about what is ahead? The clocks of
+    the roaster and of the graph are not exactly in step."""
+    def ahead(plan, least):
+        return [step for step in plan if step[0] > now + least]
+    return any(
+        len(x) == len(y) and all(
+            s[1] == t[1] and abs(s[0] - t[0]) <= slack for s, t in zip(x, y))
+        for x, y in ((ahead(a, i), ahead(b, j))
+                     for i, j in ((slack, slack), (0, 2 * slack),
+                                  (2 * slack, 0))))
+
+
 # What the user marks during a roast, in the order it happens. DROP is set when
 # the heat ends.
 EVENTS = ('CHARGE', 'DRY END', '1C START', '1C END', '2C START', 'DROP')
@@ -109,6 +195,8 @@ def read_log(lines):
     for row in csv.DictReader(lines):
         sec = float(row['Seconds'])
         temp = row.get('Smoothed') or row['Temperature']
+        if temp in ('', 'None'):
+            continue                # no reading
         seconds.append(sec)
         temps.append(float(temp))
         for name in (row.get('Event') or '').split('+'):
@@ -117,6 +205,61 @@ def read_log(lines):
     if len(seconds) < 2:
         raise ValueError('There is no roast in this file.')
     return seconds, temps, events
+
+
+# What reading a file that is no roast may raise.
+UNREADABLE = (OSError, ValueError, KeyError, TypeError, SyntaxError,
+              RecursionError, MemoryError, AttributeError, IndexError,
+              csv.Error)
+
+
+def read_alog(text):
+    """Read a roast saved by Artisan, like read_log().
+
+    Such a file is a Python dictionary, or JSON from some other programs. It is
+    parsed as data, nothing in it is executed.
+    """
+    try:
+        roast = ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        roast = json.loads(text)
+    times = [float(t) for t in roast['timex']]
+
+    def curve(name):
+        # Artisan writes -1 for a missing reading.
+        return {i: float(t) for i, t in enumerate(roast.get(name) or [])
+                if i < len(times) and t is not None and 0 < t < 1000}
+
+    # temp2 is the beans, temp1 the air.
+    temps = curve('temp2')
+    if len(temps) < 2:
+        temps = curve('temp1')
+    if len(temps) < 2:
+        raise ValueError('There is no roast in this file.')
+    mode = roast.get('mode')
+    # Without a unit: no roast ends below 260 F, and none above 260 C.
+    if mode == 'C' or mode != 'F' and max(temps.values()) <= 260:
+        temps = {i: t * 9 / 5 + 32 for i, t in temps.items()}
+
+    events = {}
+    marks = roast.get('timeindex') or []
+    # Artisan has the end of the second crack between the last two.
+    for name, number in zip(EVENTS, (0, 1, 2, 3, 4, 6)):
+        i = marks[number] if number < len(marks) else -1
+        # Not marked is -1 for the charge and 0 for the others.
+        if (0 <= i if number == 0 else 0 < i) and i < len(times):
+            events[name] = times[i]
+    return [times[i] for i in temps], list(temps.values()), events
+
+
+def read_roast(path):
+    """Read a roast of Openroast or Artisan: (seconds, temperatures, events)."""
+    if os.path.getsize(path) > 20e6:
+        raise ValueError('This file is too large for a roast.')
+    with open(path, encoding='utf-8-sig') as f:
+        if path.lower().endswith('.alog'):
+            return read_alog(f.read())
+        return read_log(f)
 
 
 if __name__ == '__main__':

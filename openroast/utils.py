@@ -1,7 +1,7 @@
 import os
 import sys
 
-PIXEL_FONTS = ('static/fonts/pixel/VT323-Regular.ttf',)
+FONTS = ('static/fonts/mono/OpenroastMono.ttf',)
 
 
 def get_resource_filename(resname):

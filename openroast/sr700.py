@@ -15,6 +15,7 @@ Do not replace this with the code in the freshroastsr700 repository: a change
 made there after 0.2.4 can undo a press of the COOL button.
 """
 import atexit
+import os
 import binascii
 import datetime
 import logging
@@ -305,9 +306,12 @@ class freshroastsr700(object):
         # why the driver ended the roast, 0 if it did not
         self._fault = sharedctypes.Value('i', 0)
         self._cool_pulses = sharedctypes.Value('i', 0)
+        self._cool_on_connect = sharedctypes.Value('i', 0)
         # the following two are only used by the comm process
         self._reading_at = 0
         self._roast_packets = 0
+        # P, I and D of the heat control, see gains
+        self._gains = sharedctypes.Array('d', [kp, ki, kd])
 
         # for SW PWM heater setting
         self._heater_level = sharedctypes.Value('i', 0)
@@ -579,6 +583,16 @@ class freshroastsr700(object):
         return FAULT_TEXTS.get(self._fault.value)
 
     @property
+    def gains(self):
+        """(P, I, D) of the thermostat. New ones are used from the next roast
+        on, not in the middle of one."""
+        return tuple(self._gains[:])
+
+    @gains.setter
+    def gains(self, value):
+        self._gains[:] = list(value)
+
+    @property
     def cool_pulses(self):
         """Get/Set whether the roaster is told to cool, instead of to roast
         without heat, between the pulses of heat. For SR700s that ignore a heat
@@ -697,7 +711,9 @@ class freshroastsr700(object):
                     timeout=0.25,
                     xonxoff=False,
                     rtscts=False,
-                    dsrdtr=False)
+                    dsrdtr=False,
+                    # not together with a second Openroast
+                    exclusive=True)
                 connect_success = True
                 break
             except serial.SerialException:
@@ -715,12 +731,17 @@ class freshroastsr700(object):
 
     def _initialize(self):
         """Sends the initialization packet to the roaster."""
+        # see resume_cooling()
+        cooling = (self._cool_on_connect.value and
+                   self.get_roaster_state() == 'cooling')
         self._header.value = b'\xAA\x55'
         self._current_state.value = b'\x00\x00'
-        s = self._generate_packet()
-        self._ser.write(s)
-        self._header.value = b'\xAA\xAA'
-        self._current_state.value = b'\x02\x01'
+        try:
+            s = self._generate_packet()
+            self._ser.write(s)
+        finally:
+            self._header.value = b'\xAA\xAA'
+            self._current_state.value = b'\x04\x04' if cooling else b'\x02\x01'
 
         return self._read_existing_recipe()
 
@@ -895,6 +916,8 @@ class freshroastsr700(object):
         """
         # since this process is started with daemon=True, it should exit
         # when the owning process terminates. Therefore, safe to loop forever.
+        # That is not so if the program is killed or crashes.
+        self._end_with_parent()
         cool_on_connect = False
         while not self._teardown.value:
 
@@ -921,7 +944,12 @@ class freshroastsr700(object):
                     # connection
                     if cool_on_connect:
                         cool_on_connect = False
+                        self._stop_roast(FAULT_LOST)
                         self._resume_cooling()
+                    elif (self._cool_on_connect.value and
+                          self.get_roaster_state() == 'cooling'):
+                        self._resume_cooling()
+                    self._cool_on_connect.value = 0
                     self._connected.value = 1
                     self._connect_state.value = self.CS_CONNECTED
                 else:
@@ -1030,6 +1058,9 @@ class freshroastsr700(object):
                         self._stop_roast(fault)
                 else:
                     watch = None
+                    if pidc and (pidc.Kp, pidc.Ki, pidc.Kd) != self.gains:
+                        pidc = PID(*self.gains, Output_max=heater_segments,
+                                   Output_min=0)
 
                 # next, drive SW heater when using
                 # thermostat mode (PID controller calcs)
@@ -1098,32 +1129,48 @@ class freshroastsr700(object):
         self.cool()
 
     def _resume_cooling(self):
-        """Cool after the connection was lost with hot beans in the roaster.
-        It only accepts cooling after roasting, so begin with that briefly."""
-        self._stop_roast(FAULT_LOST)
-        self._current_state.value = b'\x04\x02'
-        self._write_to_device()
+        """Cool although there was no connection. The roaster only accepts
+        cooling after roasting, so begin with that briefly, without heat."""
+        self._send(b'\x04\x02')
         time.sleep(0.25)
+
+    def resume_cooling(self, seconds):
+        """Call this before connecting if the program ended with hot beans in
+        the roaster: it goes on cooling instead of being told to stop."""
+        self.heat_setting = 0
+        self.fan_speed = 9
+        self.time_remaining = seconds
         self.cool()
+        self._cool_on_connect.value = 1
+
+    def _end_with_parent(self):
+        """End this process if the program is gone without a goodbye. It would
+        go on heating with nobody left to end the roast."""
+        parent = os.getppid()
+
+        def watch():
+            while os.getppid() == parent:
+                time.sleep(0.5)
+            self._teardown.value = 1
+            self._disconnect.value = 1      # cools if it was roasting
+        threading.Thread(target=watch, daemon=True).start()
+
+    def _send(self, state):
+        """Send a state with full fan, 3 minutes and no heat. It does not
+        depend on the shared variables, which others may be changing."""
+        try:
+            self._ser.write(
+                b'\xAA\xAA' + self._temp_unit.value + self._flags.value +
+                state + struct.pack(">BBB", 9, 30, 0) + b'\x00\x00' +
+                self._footer)
+        except OSError:
+            logging.error('could not write to the roaster')
 
     def _cool_before_disconnect(self):
         """Leave the roaster cooling, as it could go on heating without us.
-        Called from the _comm() process. The packet does not depend on the
-        shared variables, which a recipe step may be changing right now."""
-        packet = (
-            b'\xAA\xAA' +
-            self._temp_unit.value +
-            self._flags.value +
-            b'\x04\x04' +                        # cooling
-            struct.pack(">BBB", 9, 30, 0) +      # fan 9, 3.0 minutes, no heat
-            b'\x00\x00' +
-            self._footer)
-        # repeated in case one gets lost
-        for _ in range(4):
-            try:
-                self._ser.write(packet)
-            except OSError:
-                logging.error('could not tell the roaster to cool')
+        Called from the _comm() process."""
+        for _ in range(4):              # repeated in case one gets lost
+            self._send(b'\x04\x04')
             time.sleep(0.25)
 
     def _process_reponse_byte(self, read_state, _byte, r, update_data_event):
@@ -1208,6 +1255,7 @@ class freshroastsr700(object):
         cooling. If the time remaining reaches zero, the roaster will call the
         supplied state transistion function or the roaster will be set to
         the idle state."""
+        self._end_with_parent()
         while not self._teardown.value:
             state = self.get_roaster_state()
             if(state == 'roasting' or state == 'cooling'):

@@ -495,6 +495,11 @@ class freshroastsr700(object):
         roasting."""
         self._current_state.value = b'\x04\x02'
 
+    def resume_cooling(self, seconds):
+        self.fan_speed = 9
+        self.time_remaining = seconds
+        self.cool()
+
     def cool(self):
         """Sets the current state of the roaster to cool. The roaster expects
         that cool will be run after roast, and will not work as expected if ran

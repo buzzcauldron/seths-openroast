@@ -2,7 +2,6 @@
 # Roastero, released under GPLv3
 
 import bisect
-import csv
 import json
 import logging
 import os
@@ -12,22 +11,29 @@ from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 
 import matplotlib
+import numpy as np
 matplotlib.use('QtAgg')
 # import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, MaxNLocator, MultipleLocator
+from matplotlib.gridspec import GridSpec
+from matplotlib.ticker import FixedLocator, FuncFormatter, MultipleLocator, NullLocator
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from openroast import analysis
+from openroast import projection
+from openroast import store
 from openroast import utils
 from openroast.views.graph3d import Roast3D
+from openroast.views import vector
+from openroast.views.vector import Panel
 
-for _name in utils.PIXEL_FONTS:
+for _name in utils.FONTS:
     font_manager.fontManager.addfont(utils.get_resource_filename(_name))
 
 
 WHITE, LIGHT, GRAY, DIM = '#ffffff', '#b0b0b0', '#808080', '#333333'
+PASTEL = vector.PASTEL
 NAN = float('nan')
 
 
@@ -38,10 +44,11 @@ def clock(seconds):
 class RoastGraphWidget():
     """Temperature and rate of rise over time, in two panels.
 
-    The series differ in weight and dashes, not in color.
+    The series differ in weight and dashes. Only the projected line has a color.
     """
     AUTOSAVE_SAMPLES = 60       # shorter roasts are not kept
-    EARLIER_ROASTS = 9          # in the 3D view
+    EARLIER_ROASTS = 4          # in the 3D view
+    VIEWS = ('STANDARD', 'DETAIL', '3D')
 
     def __init__(self, animated=False, updateMethod=None, animatingMethod=None):
         self.updateMethod = updateMethod
@@ -49,8 +56,20 @@ class RoastGraphWidget():
         # Check if graph should continue to graph.
         self.animatingMethod = animatingMethod
         self.smoother = analysis.LiveSmoother()
+        self.airSmoother = analysis.LiveSmoother()
         self.rorTracker = analysis.RorTracker()
+        # of the sensor that controls the heat, if that is not the curve
+        self.builtInTracker = analysis.RorTracker()
         self.reference = None           # (seconds, temperatures, events)
+        self.view = 'DETAIL'
+        self.length = analysis.LENGTH   # of the time axis, in seconds
+        self.viewChanged = None         # called with the name of the view
+        # Set by the owner: a new heat control like the roaster's, and what
+        # earlier roasts of a bean showed.
+        self.new_control = None
+        self.roaster = None
+        self.learned = None
+        self.learning = None            # tells if they may be used
         self._hover = None              # seconds under the mouse
         self._marks = []                # artists that are redrawn every time
         self._reset()
@@ -63,19 +82,36 @@ class RoastGraphWidget():
         self.rawValueList = []          # unfiltered, for the CSV file
         self.rorValueList = []
         self.targetValueList = []
+        self.airValueList = []
+        self.notes = {}
         self.events = {}
         self.autosavePath = None
         self.smoother.reset()
+        self.airSmoother.reset()
         self.rorTracker.reset()
+        self.builtInTracker.reset()
+        self.built_in_ror = NAN
+        self._built_in = None           # latest reading of that sensor
+        self.plan = []                  # [(end, target)], see set_plan()
+        self._changed = False
+        self._start_temp = NAN
+        self.fans = []                  # for the last steps of the plan
+        self.builtInValueList = []
+        self.heatValueList = []
+        self.fanValueList = []
+        self._model = None
+        self._probe = projection.Probe()
+        self.score = projection.Score()
+        self._projected, self._projected_for = [], None
 
     def create_graph(self):
         # Create the graph widget.
-        graphWidget = QtWidgets.QWidget()
+        graphWidget = Panel()
         graphWidget.setObjectName("graph")
 
-        # VT323 lacks some characters, DejaVu Sans fills in.
-        matplotlib.rcParams['font.family'] = ['VT323', 'DejaVu Sans']
-        matplotlib.rcParams['font.size'] = 13.
+        # DejaVu Sans fills in for characters the font lacks.
+        matplotlib.rcParams['font.family'] = ['Openroast Mono', 'DejaVu Sans']
+        matplotlib.rcParams['font.size'] = 10.
         self.graphFigure = Figure(facecolor='black')
         self.graphCanvas = FigureCanvas(self.graphFigure)
         self.phaseLabel = QtWidgets.QLabel()
@@ -88,20 +124,32 @@ class RoastGraphWidget():
         layout.setSpacing(0)
         self.view3d = Roast3D()
         self._earlier = []
-        self.button3d = QtWidgets.QPushButton('3D')
-        self.button3d.setObjectName("eventButton")
-        self.button3d.setCheckable(True)
-        self.button3d.setToolTip('Show this roast in front of earlier ones')
-        self.button3d.toggled.connect(self.show_3d)
-        top = QtWidgets.QHBoxLayout()
-        top.addWidget(self.readoutLabel, 1)
-        top.addWidget(self.button3d)
+        bottom = QtWidgets.QHBoxLayout()
+        bottom.setSpacing(0)
+        bottom.addWidget(self.phaseLabel, 1)
+        self.viewButtons = {}
+        group = QtWidgets.QButtonGroup(graphWidget)
+        for name, text, tip in (
+                ('STANDARD', 'STD', 'The temperature curve alone'),
+                ('DETAIL', 'DETAIL', 'With target, events, projection and '
+                                     'rate of rise'),
+                ('3D', '3D', 'Flight plan: this roast among earlier ones')):
+            button = QtWidgets.QPushButton(text)
+            button.setObjectName("viewButton")
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            button.clicked.connect(
+                lambda _checked=False, name=name: self.show_view(name))
+            group.addButton(button)
+            self.viewButtons[name] = button
+            bottom.addWidget(button)
+        self.viewButtons[self.view].setChecked(True)
         self.views = QtWidgets.QStackedWidget()
         self.views.addWidget(self.graphCanvas)
         self.views.addWidget(self.view3d)
-        layout.addLayout(top)
+        layout.addWidget(self.readoutLabel)
         layout.addWidget(self.views, 1)
-        layout.addWidget(self.phaseLabel)
+        layout.addLayout(bottom)
         graphWidget.setLayout(layout)
         # Long texts must not widen the window.
         for label in (self.phaseLabel, self.readoutLabel):
@@ -122,18 +170,29 @@ class RoastGraphWidget():
     def _build_axes(self):
         """Create axes and lines once; later draws only update data."""
         ax, ror = self.graphAxes, self.rorAxes = self.graphFigure.subplots(
-            2, 1, sharex=True, gridspec_kw=dict(height_ratios=(3, 1)))
+            2, 1, sharex=True, gridspec_kw=dict(height_ratios=(5, 2)))
         self.referenceLine, = ax.plot([], [], color=GRAY, linewidth=1.5)
         self.targetLine, = ax.plot([], [], color=LIGHT, linewidth=1,
-            linestyle=(0, (4, 3)), drawstyle='steps-post')
-        self.tempLine, = ax.plot([], [], color=WHITE, linewidth=2.5)
-        self.rorLine, = ror.plot([], [], color=WHITE, linewidth=1.5)
+            linestyle=(0, (4, 3)))
+        self.airLine, = ax.plot([], [], color=WHITE, linewidth=0.8)
+        self.tempLine, = ax.plot([], [], color=WHITE, linewidth=1.6)
+        self.projectedLine, = ax.plot([], [], color=PASTEL, linewidth=1.6,
+            zorder=1.9)
+        # a sight on the latest reading
+        self.sight, = ax.plot([], [], color=WHITE, marker='s', markersize=11,
+            markerfacecolor='none', markeredgewidth=0.9, linestyle='none')
+        self.sightCross, = ax.plot([], [], color=WHITE, marker='+',
+            markersize=20, markeredgewidth=0.7, linestyle='none')
+        self.rorLine, = ror.plot([], [], color=WHITE, linewidth=1.2)
         self.hoverLines = [a.axvline(0, color=LIGHT, linewidth=1, visible=False)
                            for a in (ax, ror)]
 
-        for a, title in ((ax, 'TEMP \u00b0F'),
+        self._places = {'DETAIL': ax.get_subplotspec(),
+                        'STANDARD': GridSpec(1, 1, figure=self.graphFigure)[0]}
+
+        for a, title in ((ax, '\u00b0F'),
                          (ror, 'RATE OF RISE \u00b0F/MIN')):
-            a.set_title(title, loc='left', color=LIGHT, fontsize=12, pad=4)
+            a.set_title(title, loc='left', color=LIGHT, fontsize=10, pad=4)
             a.set_facecolor('black')
             a.grid(True, color=DIM, linewidth=1)
             a.set_axisbelow(True)
@@ -141,23 +200,37 @@ class RoastGraphWidget():
             for name, spine in a.spines.items():
                 spine.set_visible(name == 'bottom')
                 spine.set_color(GRAY)
-        ror.yaxis.set_major_locator(MaxNLocator(3))
+        ror.set_yscale('function', functions=(
+            np.vectorize(analysis.squeeze, otypes=[float]),
+            np.vectorize(analysis.unsqueeze, otypes=[float])))
+        ror.set_ylim(*analysis.RATES)
+        ror.yaxis.set_major_locator(FixedLocator((-200, 0, 50, 200)))
+        ror.yaxis.set_major_formatter(FuncFormatter(lambda r, _: '%d' % r))
+        ror.yaxis.set_minor_locator(NullLocator())
         ror.xaxis.set_major_formatter(FuncFormatter(lambda s, _: clock(s)))
         self._fit_margins()
 
     def _legend(self):
         """Name the lines that are there."""
+        detail = self.view != 'STANDARD'
         entries = [(line, name) for line, name, there in (
             (self.tempLine, 'BEANS', True),
-            (self.targetLine, 'TARGET', self.targetValueList),
+            (self.airLine, 'AIR', detail and self._has_air()),
+            (self.targetLine, 'TARGET', detail and self.plan),
+            (self.projectedLine, 'PROJECTED', detail and
+             len(self.projectedLine.get_xdata())),
             (self.referenceLine, 'REF', self.reference)) if there]
         old = self.graphAxes.get_legend()
-        if old and len(old.get_texts()) == len(entries):
+        if old and [t.get_text() for t in old.get_texts()] == [
+                name for _, name in entries]:
             return
         self.graphAxes.legend(*zip(*entries), loc='lower right',
-            bbox_to_anchor=(1, 1), ncols=3, frameon=False, borderaxespad=0,
-            borderpad=0.1, columnspacing=1, handlelength=1.6, handletextpad=0.4,
-            fontsize=12, labelcolor=WHITE)
+            bbox_to_anchor=(1, 1), ncols=5, frameon=False, borderaxespad=0,
+            borderpad=0.1, columnspacing=0.8, handlelength=1.3, handletextpad=0.3,
+            fontsize=10, labelcolor=WHITE)
+
+    def _has_air(self):
+        return any(t == t for t in self.airValueList)
 
     def _fit_margins(self, event=None):
         """Reserve fixed pixel margins so labels fit at any panel size."""
@@ -169,6 +242,10 @@ class RoastGraphWidget():
             top=1 - min(24 / max(height, 1), 0.2),
             # relative to the mean height of the two panels
             hspace=2 * 26 / max(height - 74, 26))
+        # no room for it beside the legend; the readout has the unit too
+        self.graphAxes.set_title(
+            '\u00b0F' if width >= 440 else '', loc='left', color=LIGHT,
+            fontsize=10, pad=4)
         self._set_time_ticks()
 
     def _set_time_ticks(self):
@@ -196,20 +273,140 @@ class RoastGraphWidget():
             shift = self.events['CHARGE'] - events['CHARGE']
         return [s + shift for s in seconds], temps
 
+    def set_plan(self, ahead, temp=NAN):
+        """The rest of the roast: [(seconds, target or None to cool,
+        fan)]. Call it
+        as often as you like, the target line stays unless the plan changed.
+        temp: where a roast that has not begun would start."""
+        now = self.graphXValueList[-1] if self.graphXValueList else 0
+        if not now and self._start_temp != temp:
+            self._projected_for = None
+        self._start_temp, end, plan, fans = temp, now, [], []
+        for seconds, target, fan in ahead:
+            end += seconds
+            if seconds > 0:
+                plan.append((end, target))
+                fans.append(fan)
+        self.fans = fans
+        if analysis.same_plan(self.plan, plan, now):
+            self._changed = False
+            return
+        # The section timer changes step and time one after the other: wait
+        # until it is seen twice.
+        if self.plan and now and not self._changed:
+            self._changed = True
+            return
+        self._changed = False
+        past = analysis.runs(self.targetValueList)
+        if past and plan and past[-1][1] == plan[0][1]:
+            past.pop()
+        self.plan = past + plan
+        self.score.forget()
+        self._projected_for = None
+        self.graph_draw()
+
+    def _target_steps(self):
+        """The target line: all of the recipe, from the beginning."""
+        x, y, start = [], [], 0
+        for end, target in self.plan:
+            value = NAN if target is None else target
+            x += [start, end]
+            y += [value, value]
+            start = end
+        return x, y
+
+    def _model_now(self):
+        """The model of this roast. It begins with what earlier ones showed."""
+        bean = self.notes.get('bean')
+        # The bean can still be chosen until the roast begins.
+        if self._model is None or (self._model.x is None and
+                                   bean != self._model_bean):
+            self._model_bean = bean
+            learned = settings = None
+            if self.learning and self.learning():
+                learned = self.learned(bean, self.new_control, self.roaster)
+                settings = store.projection_settings(self.roaster)
+            self._model = projection.Pair(
+                self.new_control() if self.new_control else None, learned,
+                settings)
+        return self._model
+
+    def _project(self):
+        """Project the rest of the roast, once for each reading: [(second,
+        temperature, rate)] in self._projected."""
+        now = self.graphXValueList[-1] if self.graphXValueList else 0
+        ahead, start = [], now
+        for (end, target), fan in zip(self.plan[-len(self.fans):], self.fans):
+            if end > start:
+                ahead.append((end - start, target, fan))
+                start = end
+        self._projected = []
+        if not ahead or not now and self._start_temp != self._start_temp:
+            return
+        try:
+            points = self._model_now().project(
+                [step[:2] for step in ahead], [step[2] for step in ahead],
+                self._start_temp, analysis.TEMPS[0])
+        except Exception:
+            logging.exception('there is no projection')
+            return
+        if not points:
+            return
+        if now:
+            # The curve may be of another sensor than the control has.
+            shift = self._probe.shift(points)
+            points = [(s, t + d) for (s, t), d in zip(points, shift)]
+        ahead = projection.Score.AHEAD
+        if now and len(points) > ahead and ahead <= sum(
+                s[0] for s in self._until_drop()):
+            self.score.expect(now + ahead, points[ahead][1])
+        points = points[::3] + points[-1:]
+        self._projected = [
+            (now + s, t, (t - points[max(0, i - 1)][1]) * 60 /
+             max(1, s - points[max(0, i - 1)][0]))
+            for i, (s, t) in enumerate(points)]
+        if len(self._projected) > 1:
+            self._projected[0] = self._projected[0][:2] + self._projected[1][2:]
+
+    def _until_drop(self):
+        """[(seconds, target)] that are left of the heat."""
+        start = self.graphXValueList[-1] if self.graphXValueList else 0
+        left = []
+        for end, target in self.plan:
+            if end > start:
+                if target is None:
+                    break
+                left.append((end - start, target))
+                start = end
+        return left
+
     def graph_draw(self):
         x = self.graphXValueList
-        self.tempLine.set_data(x, self.graphYValueList)
-        self.targetLine.set_data(x, self.targetValueList)
-        self.rorLine.set_data(x, self.rorValueList)
+        if self._projected_for != self.counter:
+            self._projected_for = self.counter
+            self._project()
+        even = analysis.even            # the readout has the real values
+        self.tempLine.set_data(x, even(self.graphYValueList))
+        self.targetLine.set_data(*self._target_steps())
+        for mark in (self.sight, self.sightCross):
+            mark.set_data(x[-1:], self.graphYValueList[-1:])
+        self.airLine.set_data(x, even(self.airValueList))
+        self.rorLine.set_data(x, even(self.rorValueList, 12))
         ref_x, ref_y = self._aligned_reference() if self.reference else ([], [])
-        self.referenceLine.set_data(ref_x, ref_y)
+        self.referenceLine.set_data(ref_x, even(ref_y))
 
-        # Sensible ranges while empty or nearly flat, growing with the data.
-        temps = [t for t in self.graphYValueList + self.targetValueList + ref_y
-                 if t == t] or [150, 450]
-        self.graphAxes.set_xlim(0, max(x[-1:] + ref_x[-1:] + [60]))
-        self.graphAxes.set_ylim(min(temps) - 10, max(temps) + 20)
-        self.rorAxes.set_ylim(*self._ror_range())
+        projected = self._projected
+        self.projectedLine.set_data([p[0] for p in projected], [p[1] for p in projected])
+
+        # The axes stay, unless a value would be outside.
+        shown = [self.graphYValueList, ref_y]
+        if self.view != 'STANDARD':
+            shown += [self._target_steps()[1], self.airValueList]
+        temps = [t for values in shown for t in values if t == t]
+        self.graphAxes.set_xlim(0, self._time_end())
+        self.graphAxes.set_ylim(
+            analysis.axis_start(analysis.TEMPS[0], temps, 50) - 5,
+            analysis.axis_end(analysis.TEMPS[1], temps, 50) + 5)
         self._set_time_ticks()
         self._draw_events()
         self._legend()
@@ -217,11 +414,25 @@ class RoastGraphWidget():
         self._update_3d()
         self.graphCanvas.draw_idle()
 
-    def show_3d(self, on):
-        if on:
+    def show_view(self, name):
+        """One of VIEWS."""
+        self.view = name
+        self.viewButtons[name].setChecked(True)
+        if name == '3D':
             self._earlier = self._read_earlier()
-        self.views.setCurrentIndex(1 if on else 0)
+        else:
+            detail = name == 'DETAIL'
+            self.graphAxes.set_subplotspec(self._places[name])
+            self.graphAxes.tick_params(labelbottom=not detail)
+            self.rorAxes.set_visible(detail)
+            for line in (self.targetLine, self.airLine, self.projectedLine,
+                         self.sight, self.sightCross):
+                line.set_visible(detail)
+            self._fit_margins()
+        self.views.setCurrentIndex(1 if name == '3D' else 0)
         self.graph_draw()
+        if self.viewChanged:
+            self.viewChanged(name)
 
     def _read_earlier(self):
         """The latest saved roasts, without the current one."""
@@ -235,36 +446,54 @@ class RoastGraphWidget():
             if not name.endswith('.csv') or path == self.autosavePath:
                 continue
             try:
-                with open(path, encoding='utf-8') as lines:
-                    seconds, temps, _ = analysis.read_log(lines)
-            except (OSError, ValueError, KeyError, TypeError, csv.Error):
+                seconds, temps, events = analysis.read_roast(path)
+            except analysis.UNREADABLE:
                 continue
             # 2026-12-28_14-05-09.csv is shown as 12-28 14:05
             found.append((name[5:16].replace('_', ' ')[:8] + ':' + name[14:16],
-                          seconds, temps))
+                          seconds, temps, events))
             if len(found) == self.EARLIER_ROASTS:
                 break
         return found
 
     def _update_3d(self):
-        if self.button3d.isChecked():
-            current = [('NOW', self.graphXValueList, self.graphYValueList)]
-            self.view3d.set_roasts(current + self._earlier)
+        if self.view == '3D':
+            others = list(self._earlier)
+            if self.reference:
+                seconds, temps = self._aligned_reference()
+                shift = seconds[0] - self.reference[0][0]
+                others.insert(0, ('REF', seconds, temps, {
+                    name: at + shift
+                    for name, at in self.reference[2].items()}))
+            self.view3d.set_roasts(
+                (self.graphXValueList, self.graphYValueList, self.events),
+                others, self._time_end(), self._projected, self._target_steps())
 
-    def _ror_range(self):
-        """Fit the part that matters: the first minute is steep and cooling
-        falls fast, and both would flatten the rest."""
-        drop = self.events.get('DROP', float('inf'))
-        points = [(s, r) for s, r in zip(self.graphXValueList,
-                                         self.rorValueList)
-                  if r == r and s <= drop]
-        rors = [r for s, r in points if s > 60] or [r for _, r in points]
-        return min(rors + [0]) * 1.1 - 1, max(rors + [20]) * 1.1
+    def forget_model(self):
+        """The settings were changed. A roast under way keeps its model."""
+        if not self.counter:
+            self._model = self._projected_for = None
+            self.graph_draw()
+
+    def set_length(self, seconds):
+        """Make room for a recipe of that length."""
+        self.length = max(analysis.LENGTH, -(-seconds // 60) * 60)
+        self.graph_draw()
+
+    def _time_end(self):
+        ends = self.graphXValueList[-1:]
+        if self.reference:
+            ends = ends + self._aligned_reference()[0][-1:]
+        if self.plan and self.plan[-1][0] > self.length + 30:
+            ends = ends + [self.plan[-1][0]]        # made longer by hand
+        return analysis.axis_end(self.length, ends, 120)
 
     def _draw_events(self):
         for artist in self._marks:
             artist.remove()
         self._marks = []
+        if self.view == 'STANDARD':
+            return
         for name, at in self.events.items():
             for ax in (self.graphAxes, self.rorAxes):
                 self._marks.append(ax.axvline(at, color=GRAY, linewidth=1,
@@ -282,7 +511,7 @@ class RoastGraphWidget():
                 xytext=(-2 if left else 2, -4 if above else 4),
                 textcoords='offset points', rotation=90,
                 ha='right' if left else 'left', va='top' if above else 'bottom',
-                fontsize=12, color=WHITE, annotation_clip=True))
+                fontsize=10, color=WHITE, annotation_clip=True))
         crack = self.events.get('1C START')
         if crack is not None and self.graphXValueList:
             end = self.events.get('DROP', self.graphXValueList[-1])
@@ -317,6 +546,9 @@ class RoastGraphWidget():
             text = '%s   %s\u00b0F   RoR %s' % (
                 clock(at), '--' if temp != temp else '%.0f' % temp,
                 '--' if ror != ror else '%+.0f' % ror)
+            air = self._value(self.airValueList, at)
+            if air == air:
+                text += '   AIR %.0f\u00b0' % air
             if self.reference and temp == temp:
                 ref_x, ref_y = self._aligned_reference()
                 if ref_x[0] <= at <= ref_x[-1]:
@@ -331,15 +563,60 @@ class RoastGraphWidget():
 
     # -- data -----------------------------------------------------------------
 
-    def append_x(self, xCoord, target=NAN):
+    def append_x(self, xCoord, target=NAN, air=None, built_in=None, heat=None,
+                 fan=None):
+        """built_in is the reading of the roaster's own sensor, heat the level
+        of the heater."""
         self.counter += 1
         self.graphXValueList.append(self.counter)
         self.rawValueList.append(xCoord)
         self.targetValueList.append(target)
+        self._built_in = built_in
+        if built_in is not None:
+            self.built_in_ror = self.builtInTracker.add(self.counter, built_in)
+        self.airValueList.append(self.airSmoother.process(air))
         # Spike-reject the reading, then derive the rate-of-rise curve.
         smoothed = self.smoother.process(xCoord)
         self.graphYValueList.append(smoothed)
         self.rorValueList.append(self.rorTracker.add(self.counter, smoothed))
+        controlled = xCoord if built_in is None else built_in
+        self.builtInValueList.append(controlled)
+        self.heatValueList.append(heat)
+        self.fanValueList.append(fan)
+        self._probe.add(smoothed, controlled)
+        # The projection is a help. It must never stop the graph or the alarms.
+        try:
+            self._model_now().add(
+                controlled, target if target == target else None, fan, heat)
+        except Exception:
+            logging.exception('the projection failed')
+        if 'DROP' not in self.events:
+            self.score.check(self.counter, smoothed)
+
+    def dump(self):
+        """What restore() needs."""
+        return dict(raw=self.rawValueList, target=self.targetValueList,
+                    built_in=self.builtInValueList, heat=self.heatValueList,
+                    fan=self.fanValueList,
+                    air=self.airValueList, events=self.events,
+                    notes=self.notes, length=self.length,
+                    path=self.autosavePath)
+
+    def restore(self, dump, gap):
+        """Go on with a graph, after gap seconds without readings."""
+        self._reset()
+        self.notes = dict(dump['notes'])
+        for values in zip(dump['raw'], dump['target'], dump['air'],
+                          dump['built_in'], dump['heat'], dump['fan']):
+            self.append_x(*values)
+        self.events = dict(dump['events'])
+        for _ in range(int(gap)):
+            self.append_x(None)
+        self.length = dump['length']
+        self.plan = analysis.runs(self.targetValueList)
+        if dump['path'] and os.path.exists(dump['path']):
+            self.autosavePath = dump['path']    # it is the same roast
+        self.graph_draw()
 
     def mark(self, name):
         """Mark an event now, or remove its mark. Returns if it is marked."""
@@ -354,8 +631,11 @@ class RoastGraphWidget():
 
     def clear_graph(self):
         self.autosave()
+        # Notes written before the roast are for the one to come.
+        notes = {} if self.graphXValueList else self.notes
         self._reset()
-        if self.button3d.isChecked():
+        self.notes = notes
+        if self.view == '3D':
             self._earlier = self._read_earlier()
         self.graph_draw()
 
@@ -363,10 +643,7 @@ class RoastGraphWidget():
 
     @staticmethod
     def roasts_folder():
-        # Keep practice with the simulated roaster apart from real roasts.
-        simulated = os.environ.get('OPENROAST_MOCK', '0') == '1'
-        return os.path.expanduser('~/Documents/Openroast/' + (
-            'Simulated Roasts' if simulated else 'Roasts'))
+        return store.roasts_folder()
 
     def autosave(self):
         """Keep every roast. Never fails, it is called during a roast."""
@@ -380,6 +657,14 @@ class RoastGraphWidget():
                     time.strftime('%Y-%m-%d_%H-%M-%S.csv'))
             with open(self.autosavePath, 'w', encoding='utf-8') as outfile:
                 self.write_csv(outfile)
+            score = self.score.result()
+            if score:
+                self.notes['projected'] = score
+            if self.roaster:
+                self.notes['roaster'] = self.roaster
+            if self.notes or os.path.exists(
+                    store.notes_path(self.autosavePath)):
+                store.write_notes(self.autosavePath, self.notes)
         except OSError:
             logging.exception('The roast could not be saved')
 
@@ -398,14 +683,19 @@ class RoastGraphWidget():
         names = {}
         for name, at in self.events.items():
             names.setdefault(at, []).append(name)
-        outfile.write("Seconds,Temperature,Smoothed,RoR,Target,Event\n")
-        for sec, raw, smooth, ror, target in zip(
+        outfile.write("Seconds,Temperature,Smoothed,RoR,Target,Event,"
+                      "Air,Sensor,Heat,Fan\n")
+        for sec, raw, smooth, ror, target, air, sensor, heat, fan in zip(
                 self.graphXValueList, self.rawValueList, self.graphYValueList,
-                self.rorValueList, self.targetValueList):
-            outfile.write("{0},{1},{2},{3},{4},{5}\n".format(
-                sec - self.graphXValueList[0], raw, number(smooth), number(ror),
+                self.rorValueList, self.targetValueList,
+                self.airValueList, self.builtInValueList, self.heatValueList,
+                self.fanValueList):
+            outfile.write("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9}\n".format(
+                sec - self.graphXValueList[0],
+                '' if raw is None else raw, number(smooth), number(ror),
                 '' if target != target else target,
-                '+'.join(names.get(sec, []))))
+                '+'.join(names.get(sec, [])), number(air),
+                *('' if v is None else v for v in (sensor, heat, fan))))
 
     def save_roast_graph_csv(self):
         file_name = QtWidgets.QFileDialog.getSaveFileName(
@@ -416,8 +706,7 @@ class RoastGraphWidget():
                 self.write_csv(outfile)
 
     def load_reference(self, file_name):
-        with open(file_name, encoding='utf-8') as lines:
-            seconds, temps, events = analysis.read_log(lines)
+        seconds, temps, events = analysis.read_roast(file_name)
         # Files count from 0, the graph from 1.
         self.reference = ([s + 1 for s in seconds], temps,
                           {name: s + 1 for name, s in events.items()})
@@ -428,15 +717,20 @@ class RoastGraphWidget():
         file_name = QtWidgets.QFileDialog.getOpenFileName(
             self.widget, 'Open Reference Roast',
             folder if os.path.isdir(folder) else os.path.expanduser('~/'),
-            'CSV (*.csv);;All Files (*)')[0]
-        if not file_name:
-            return
+            'Roasts (*.csv *.alog);;All Files (*)')[0]
+        if file_name:
+            self.try_reference(file_name)
+
+    def try_reference(self, file_name):
+        """Load it or say that it is not usable. Returns if it is loaded."""
         try:
             self.load_reference(file_name)
-        except (OSError, ValueError, KeyError, TypeError, csv.Error):
+            return True
+        except analysis.UNREADABLE:
             QtWidgets.QMessageBox.warning(self.widget, 'Roast not usable',
-                '%s is not a roast saved by Openroast.' %
+                '%s is not a roast saved by Openroast or Artisan.' %
                 os.path.basename(file_name))
+            return False
 
     def clear_reference(self):
         self.reference = None

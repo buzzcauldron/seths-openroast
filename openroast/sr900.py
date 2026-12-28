@@ -308,6 +308,10 @@ class SR900(object):
         return self._current_temp
 
     @property
+    def air_temp(self):
+        return self._air_temp
+
+    @property
     def heater_level(self):
         return self._heat
 

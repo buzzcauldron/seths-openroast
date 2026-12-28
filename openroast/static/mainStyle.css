@@ -1,7 +1,7 @@
 /* Black, white and one gray. #808080: borders and secondary, #555: disabled. */
 * {
-    font-family: "VT323";
-    font-size: 18px;
+    font-family: "Openroast Mono";
+    font-size: 15px;
 }
 
 QMainWindow, QDialog {
@@ -15,24 +15,26 @@ QLabel {
 QToolBar {
     background-color: #000;
     border: none;
-    border-bottom: 2px solid #fff;
+    border-bottom: 1px solid #fff;
     padding: 4px 8px;
 }
 
 QLabel#logo {
-    font-size: 28px;
+    font-size: 23px;
+    letter-spacing: 3px;
     padding: 4px 16px 4px 4px;
     text-transform: uppercase;
 }
 
 /* Buttons are outlined. Filled means main action, pressed or switched on. */
 QPushButton {
+    letter-spacing: 1px;
     width: 140px;
     height: 34px;
     margin: 4px;
     background-color: #000;
     color: #fff;
-    border: 2px solid #fff;
+    border: 1px solid #fff;
     outline: none;
 }
 
@@ -70,10 +72,27 @@ QPushButton#smallButton, QPushButton#smallButtonAlt {
 }
 
 QPushButton#eventButton {
+    letter-spacing: 0px;
     width: 40px;
     height: 24px;
     margin: 2px;
-    font-size: 16px;
+    font-size: 13px;
+    border-width: 1px;
+}
+
+QPushButton#alarm {
+    background-color: #fff;
+    color: #000;
+    height: 26px;
+    margin: 2px;
+}
+
+QPushButton#viewButton {
+    letter-spacing: 0px;
+    width: 42px;
+    height: 20px;
+    margin: 2px 0px 0px 3px;
+    font-size: 12px;
     border-width: 1px;
 }
 
@@ -99,17 +118,13 @@ QPushButton#deleteRow:pressed, QPushButton#insertRow:pressed {
 /* Roast tab */
 QLabel#label {
     color: #b0b0b0;
-    font-size: 16px;
-    padding: 4px 8px 0px 8px;
-    border: 1px solid #808080;
-    border-bottom: none;
+    font-size: 13px;
+    padding: 4px 10px 0px 10px;
 }
 
 QLabel#tempGuage, QLabel#timeWindow {
-    font-size: 44px;
+    font-size: 36px;
     min-height: 44px;
-    border: 1px solid #808080;
-    border-top: none;
 }
 
 QLabel#tempGuage:disabled, QLabel#timeWindow:disabled {
@@ -117,22 +132,21 @@ QLabel#tempGuage:disabled, QLabel#timeWindow:disabled {
 }
 
 QLabel#connectionStatus {
-    font-size: 22px;
+    font-size: 18px;
     background-color: #000;
     border: 1px solid #808080;
 }
 
 QWidget#graph {
     background-color: #000;
-    border: 1px solid #808080;
 }
 
 QLabel#phases {
-    font-size: 16px;
+    font-size: 13px;
 }
 
 QSlider::groove, QSlider::add-page:horizontal, QSlider::sub-page:horizontal {
-    height: 4px;
+    height: 2px;
 }
 
 QSlider::add-page:horizontal {
@@ -148,7 +162,7 @@ QSlider::sub-page:horizontal:disabled {
 }
 
 QSlider::handle:horizontal {
-    width: 10px;
+    width: 5px;
     margin: -8px 0;
     background-color: #fff;
 }
@@ -166,15 +180,17 @@ QProgressBar {
 /* The section is written over the bar. */
 QProgressBar::chunk {
     background-color: #555;
+    width: 3px;
+    margin: 2px 1px;
 }
 
 /* Up to 16 of these have to fit in the smallest window. */
 QLabel#progressLabel {
-    font-size: 14px;
+    font-size: 12px;
 }
 
 /* Input */
-QSpinBox, QTimeEdit, QComboBox, QLineEdit, QTextEdit {
+QSpinBox, QDoubleSpinBox, QTimeEdit, QComboBox, QLineEdit, QTextEdit {
     background-color: #000;
     color: #fff;
     border: 1px solid #808080;
@@ -182,7 +198,7 @@ QSpinBox, QTimeEdit, QComboBox, QLineEdit, QTextEdit {
     selection-color: #000;
 }
 
-QSpinBox, QTimeEdit, QComboBox {
+QSpinBox, QDoubleSpinBox, QTimeEdit, QComboBox {
     width: 105px;
     height: 30px;
 }
@@ -230,7 +246,7 @@ QComboBox::drop-down {
 }
 
 QComboBox::down-arrow {
-    image: url(static/images/downArrow.png);
+    image: url("static/images/downArrow.png");
 }
 
 QComboBox#recipeEditCombo, QTimeEdit#recipeEditTime {
@@ -244,17 +260,17 @@ QComboBox#recipeEditCombo::down-arrow {
 
 QTimeEdit#recipeEditTime::up-button {
     border: none;
-    image: url(static/images/upArrow.png);
+    image: url("static/images/upArrow.png");
 }
 
 QTimeEdit#recipeEditTime::down-button {
     border: none;
-    image: url(static/images/downArrow.png);
+    image: url("static/images/downArrow.png");
 }
 
 /* Recipes tab */
 QLabel#RecipeName {
-    font-size: 28px;
+    font-size: 23px;
     text-transform: uppercase;
 }
 
@@ -287,6 +303,9 @@ QTableWidget {
     background-color: #000;
     alternate-background-color: #1a1a1a;
     color: #fff;
+    selection-background-color: #fff;
+    selection-color: #000;
+    outline: none;
     border: 1px solid #808080;
 }
 
@@ -294,7 +313,7 @@ QHeaderView, QHeaderView::section, QTableView QTableCornerButton::section {
     background-color: #000;
     color: #b0b0b0;
     border: none;
-    font-size: 14px;
+    font-size: 12px;
 }
 
 QScrollBar:vertical {
@@ -308,4 +327,9 @@ QScrollBar::handle:vertical {
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
+}
+
+QTableWidget::item:selected {
+    background-color: #fff;
+    color: #000;
 }

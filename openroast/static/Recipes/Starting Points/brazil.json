@@ -1,0 +1,124 @@
+{
+    "roastName": "Brazil, Full City",
+    "creator": "Seth's Openroast",
+    "roastDescription": {
+        "roastType": "Full City",
+        "description": "Slow drying and little heat early. First crack can be quiet. Medium. Shortly before second crack.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+    },
+    "bean": {
+        "region": "",
+        "country": "Brazil",
+        "source": {
+            "reseller": "",
+            "link": ""
+        }
+    },
+    "totalTime": 761,
+    "steps": [
+        {
+            "targetTemp": 250,
+            "sectionTime": 30,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 255,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 260,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 265,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 278,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 292,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 305,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 318,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 332,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 345,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 358,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 372,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 385,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 395,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 405,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 415,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 427,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 439,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 450,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 460,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "cooling": true,
+            "sectionTime": 180,
+            "fanSpeed": 9
+        }
+    ]
+}

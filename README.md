@@ -3,7 +3,7 @@
 Control a FreshRoast home coffee roaster from your computer. Set temperature,
 fan and time by hand, or run a recipe and watch the roast on a live graph.
 
-![A recipe running on the simulated roaster](docs/images/roast.png)
+![A roast with example data](docs/images/roast.png)
 
 This is a fork of [Roastero/Openroast](https://github.com/Roastero/Openroast),
 updated for current systems. See the [changelog](CHANGELOG.md) for what changed.
@@ -14,7 +14,13 @@ updated for current systems. See the [changelog](CHANGELOG.md) for what changed.
 - Create, edit, import and export multi-step recipes
 - Live graph of temperature and rate of rise (RoR)
 - Mark first crack and other events, see phase times and percentages
-- Compare with an earlier roast
+- Compare with an earlier roast, also one from Artisan (`.alog`)
+- Alarms, roast notes, a roast log and a list of your beans
+- Projected rest of the roast on the graph, with a score of how close it was
+- Suggested recipe for a bean and a degree of roast (SR700)
+- Watch and cool from an iPhone or Android phone
+- Second thermometer of your own on a USB port
+- Turning 3D view of your latest roasts
 - Every roast is saved, and the graph can be saved as an image or CSV
 - Simulated roaster, so you can try it without hardware
 
@@ -31,6 +37,21 @@ Choose yours in the **Roaster** menu, then restart Openroast.
 > This software controls a heater. Never leave a roast unattended.
 
 ## Install
+
+### Package
+
+For Macs with Apple silicon and for Linux (x86_64), download the package from the
+[releases](https://github.com/buzzcauldron/seths-openroast/releases). It needs no
+Python, looks for new versions when it starts, and installs them if you agree.
+Turn that off in the Help menu.
+
+macOS blocks the first start, because the app is not signed with a paid Apple
+certificate: open it once, then choose **System Settings > Privacy & Security >
+Open Anyway**. Keep it in the Applications folder.
+
+There is no package for Windows. The SR700 driver does not start there yet.
+
+### With Python
 
 You need Python 3.10 or newer. The one that comes with macOS is too old.
 
@@ -49,8 +70,8 @@ OPENROAST_MOCK=1 venv/bin/openroast
 ```
 
 This fork has been run on macOS and, in Docker, on Linux. It has not been tested
-on Windows. The installer scripts in this repository are for Openroast 1.2 and
-do not work with this version.
+on Windows. `build_mac.sh`, `build_win.ps1` and `build_tools` are for Openroast
+1.2 and do not work with this version.
 
 **SR700 on Linux:** allow access to the USB port once, then plug the roaster in
 again:
@@ -119,6 +140,10 @@ For Docker, `OPENROAST_PORT` (default `6080`) and `SCREEN_SIZE` (default
 venv/bin/python -m unittest discover tests
 ```
 
+Packages are built by `packaging/build.sh`. Pushing a tag such as `v2.1.0-beta.4`
+tests and builds them on GitHub and makes a draft release; the app offers it
+once you publish the draft.
+
 The tests run the SR900 driver against a simulated roaster and the SR700 driver
 against a fake serial port, and try awkward roast curves, failing sensors and bad recipes. Versions follow
 [Semantic Versioning](https://semver.org/).
@@ -129,6 +154,35 @@ Run it without beans first, at a low target such as 250 °F. Some SR700s ignore
 "heat off" and climb far above the target. If yours does, turn on **Roaster >
 SR700: cool between heat pulses** and try again without beans.
 
+## Suggested roasts
+
+**Roast > Suggest a Roast** makes a recipe from the name of a bean and a degree
+of roast. The same recipes, one per origin, are under **Recipes > Starting
+Points**. They are places to begin, not tested profiles: the temperatures come
+from [published SR700 roasts](https://github.com/philstyle/roast_log), where the
+built-in sensor read about 427 °F at first crack, and yours can differ. Mark
+first crack in two or more roasts and the suggestions move to your roaster.
+
+## Phone
+
+**Roast > Phone View** shows a code to scan. The phone has to be in the same
+network. The page is not encrypted, and anyone with its address can watch and
+press COOL, so use it at home only. It has not been tried on a real phone yet.
+
+## Second thermometer
+
+A probe of your own can be shown next to the built-in sensor. Openroast reads any
+USB serial board that sends one temperature per line at 115200 baud, or a TC4
+board. `arduino/thermometer` has a sketch for an Arduino with a MAX6675 or
+MAX31855; it has not been tried on a board yet.
+
+Plug it in and choose the port, the unit, and where the probe is under **Roaster >
+Second Thermometer**. A probe in the beans becomes the BEANS curve, with the
+rate of rise and the alarms, and the built-in sensor becomes AIR.
+
+The second thermometer never controls the heat. Recipe targets still refer to the
+built-in sensor, so the two will not agree.
+
 ## Credits and license
 
 Openroast was created by [Mark Spicer](https://markspicer.me) and
@@ -136,8 +190,8 @@ Openroast was created by [Mark Spicer](https://markspicer.me) and
 [contributors](https://github.com/Roastero/Openroast/graphs/contributors). It is
 licensed under the [GPL v3](LICENSE).
 
-The font VT323 is under the SIL Open Font License, see
-`openroast/static/fonts/pixel`.
+The font, cut from Inconsolata, is under the SIL Open Font License, see
+`openroast/static/fonts/mono`.
 
 The SR700 driver (`openroast/sr700.py`) is the
 [freshroastsr700](https://github.com/Roastero/freshroastsr700) package by Mark

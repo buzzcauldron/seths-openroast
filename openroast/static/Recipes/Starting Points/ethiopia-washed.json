@@ -1,0 +1,109 @@
+{
+    "roastName": "Washed Ethiopia, City",
+    "creator": "Seth's Openroast",
+    "roastDescription": {
+        "roastType": "City",
+        "description": "Light, to keep the florals and acidity. Light. First crack is just over.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+    },
+    "bean": {
+        "region": "",
+        "country": "Washed Ethiopia",
+        "source": {
+            "reseller": "",
+            "link": ""
+        }
+    },
+    "totalTime": 674,
+    "steps": [
+        {
+            "targetTemp": 250,
+            "sectionTime": 30,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 270,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 290,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 310,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 330,
+            "sectionTime": 29,
+            "fanSpeed": 9
+        },
+        {
+            "targetTemp": 343,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 357,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 370,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 380,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 390,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 400,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 410,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 420,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 427,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 434,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 439,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 444,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "cooling": true,
+            "sectionTime": 180,
+            "fanSpeed": 9
+        }
+    ]
+}

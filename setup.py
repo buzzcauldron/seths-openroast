@@ -106,6 +106,7 @@ setup(
     install_requires=['PyQt6>=6.5',
                       'matplotlib>=3.8',
                       'pyserial>=3.0.1',
+                      'segno>=1.6',
                       'bleak>=1.0'],
     extras_require={'pyside6': ['PySide6>=6.5']},
 

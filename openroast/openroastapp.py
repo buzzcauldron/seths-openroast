@@ -16,6 +16,9 @@ MOCK_HARDWARE = os.environ.get('OPENROAST_MOCK', '0') == '1'
 from openroast.controllers import recipe
 from openroast.views import mainwindow
 from openroast import roasters
+from openroast import store
+from openroast import updater
+from openroast.version import __version__
 from openroast import utils as utils
 
 
@@ -26,7 +29,7 @@ class OpenroastApp(object):
         # app
         self.app = QtWidgets.QApplication(sys.argv)
         # fonts
-        for name in utils.PIXEL_FONTS:
+        for name in utils.FONTS:
             QtGui.QFontDatabase.addApplicationFontFromData(
                 QtCore.QByteArray(utils.get_resource_string(name)))
         # styles
@@ -73,6 +76,11 @@ class OpenroastApp(object):
             shutil.copytree(
                 utils.get_resource_filename("static/Recipes"),
                 os.path.join(user_folder, "Recipes"))
+        # New ones, for those who have the folder from an earlier version.
+        new = os.path.join(user_folder, "Recipes", "Starting Points")
+        if not os.path.isdir(new):
+            shutil.copytree(utils.get_resource_filename(
+                "static/Recipes/Starting Points"), new)
 
     def roasttab_flag_update_controllers(self):
         # print("app.roasttab_flag_update_controllers called")
@@ -80,11 +88,21 @@ class OpenroastApp(object):
 
     def run(self):
         """Turn everything on."""
+        # If a roast was under way when Openroast ended, go on cooling.
+        session = store.read_session()
+        if session and session['left'] and hasattr(
+                self.roaster, 'resume_cooling'):
+            self.roaster.resume_cooling(max(30, session['left']))
         self.roaster.auto_connect()
         self.window = mainwindow.MainWindow(
             self.recipes,
             self.roaster)
+        if session:
+            self.window.roast.restore(session)
         self.window.show()
+        updater.remove_old()
+        if updater.automatic():
+            QtCore.QTimer.singleShot(3000, self.window.updater.look)
         sys.exit(self.app.exec())
 
 
@@ -106,7 +124,38 @@ def log_exception(*exc_info):
     logging.error('Unexpected error', exc_info=exc_info)
 
 
+def self_test():
+    """Load everything a roast needs, without a roaster or a screen. A new
+    version has to pass this before it replaces an old one."""
+    import tempfile
+    from importlib import import_module
+    # The part of the Bluetooth library for this system is only loaded when it
+    # is used, so a package may lack it.
+    import_module('bleak.backends.%s.scanner' % (
+        'corebluetooth' if sys.platform == 'darwin' else 'bluezdbus'))
+    os.environ['OPENROAST_ROASTER'] = 'sr700'
+    messages = []
+    QtCore.qInstallMessageHandler(lambda *args: messages.append(args[-1]))
+    with tempfile.TemporaryDirectory() as home:
+        os.environ['HOME'] = os.environ['USERPROFILE'] = home
+        app = OpenroastApp()
+        app.window = mainwindow.MainWindow(app.recipes, app.roaster)
+        app.window.grab()
+        app.window.roast.graphWidget.graphCanvas.draw()
+        app.window.close()
+        # the simulated one has nothing to end
+        getattr(app.roaster, 'terminate', lambda: None)()
+    if any('stylesheet' in str(message) for message in messages):
+        raise RuntimeError('the style sheet is not usable')
+    print('Openroast %s works' % __version__)
+
+
 def main():
+    if '--version' in sys.argv:
+        print(__version__)
+        return
+    if '--self-test' in sys.argv:
+        os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     # With its default hook PyQt ends the program on any error in a callback.
     # That must not happen during a roast: the roaster would be left alone.
     sys.excepthook = log_exception
@@ -117,6 +166,9 @@ def main():
         # "forkserver" (Linux, Python 3.14+) default start methods require.
         multiprocessing.set_start_method('fork', force=True)
     multiprocessing.freeze_support()
+    if '--self-test' in sys.argv:
+        self_test()
+        return
     app = OpenroastApp()
     app.run()
 

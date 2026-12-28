@@ -239,7 +239,8 @@ class Graph(unittest.TestCase):
 
     def saved(self):
         folder = self.g.roasts_folder()
-        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        names = os.listdir(folder) if os.path.isdir(folder) else []
+        return sorted(name for name in names if name.endswith('.csv'))
 
     def roast(self):
         for name, seconds in (('CHARGE', 20), ('DRY END', 50),
@@ -329,7 +330,7 @@ class Graph(unittest.TestCase):
                              (good, not good), text)
 
     def test_3d_view(self):
-        self.g.button3d.click()                 # nothing to show
+        self.g.viewButtons['3D'].click()        # nothing to show
         self.tab.grab()
         self.roast()
         self.tab.clear_roast_tab_gui()
@@ -341,17 +342,73 @@ class Graph(unittest.TestCase):
         self.g.append_x(None)
         self.g.graph_draw()
         view = self.g.view3d
-        self.assertEqual([len(points) > 1 for _, points in view._roasts],
-                         [True, True])
-        self.assertRegex(view._roasts[1][0], r'^\d\d-\d\d \d\d:\d\d$')
+        self.assertIsNotNone(view._now)
+        (name, path, marks, _), = view._others
+        self.assertRegex(name, r'^\d\d-\d\d \d\d:\d\d$')
+        self.assertEqual(max(second for second, _, _ in path), 119)  # the drop
+        self.assertEqual(sorted(marks), ['1C START', 'CHARGE', 'DROP', 'DRY END'])
+        self.g.load_reference(os.path.join(folder, [
+            n for n in self.saved() if n[0] == '2'][0]))
+        self.run_for(100)
+        self.assertEqual([o[0] for o in view._others], ['REF', name])
+        self.r.time_remaining = 90
+        for _ in range(3):
+            self.tab.update_data()
+        self.assertTrue(view._projected)
+        self.assertIn(self.r.target_temp, view._target[1])
         view.resize(400, 300)
         with mock.patch('logging.exception') as failed:
             for view.yaw in range(0, 360, 15):
                 for view.pitch in (5, 80):
                     view.grab()
             failed.assert_not_called()
-        self.g.button3d.click()
-        self.assertFalse(view.timer.isActive())
+        self.g.viewButtons['DETAIL'].click()
+
+    def test_standard_view_is_the_curve_alone(self):
+        self.roast()
+        self.g.viewButtons['STANDARD'].click()
+        self.g.graphFigure.canvas.draw()
+        lines = [l for a in self.g.graphFigure.axes if a.get_visible()
+                 for l in a.lines if l.get_visible() and len(l.get_xdata())]
+        self.assertEqual(lines, [self.g.tempLine])
+        height = self.g.graphAxes.get_position().height
+        self.g.viewButtons['DETAIL'].click()
+        self.assertLess(self.g.graphAxes.get_position().height, height)
+        self.assertTrue(self.g.rorAxes.get_visible())
+        self.assertTrue(self.g._marks)
+
+    def test_axes_stay_put(self):
+        """For a whole roast, in each view, and nothing turns by itself."""
+        view, seen = self.g.view3d, set()
+        self.g.set_length(600)
+        for name in ('STANDARD', 'DETAIL', '3D', 'DETAIL') * 8:
+            self.g.viewButtons[name].click()
+            self.run_for(12)
+            seen.add((self.g.graphAxes.get_xlim(), self.g.graphAxes.get_ylim(),
+                      self.g.rorAxes.get_ylim()))
+            if name == '3D':
+                seen.add((view.minutes, view.low, view.high, view.fastest,
+                          view.yaw, view.pitch))
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(self.g.graphAxes.get_xlim(), (0, 720))
+
+    def test_axes_make_room_for_what_is_outside(self):
+        self.g.set_length(840)
+        self.assertEqual(self.g.graphAxes.get_xlim(), (0, 840))
+        self.r.current_temp = 540
+        self.run_for(20)
+        self.assertGreater(self.g.graphAxes.get_ylim()[1], 560)
+
+    def test_steps_of_a_recipe_do_not_swing_the_path(self):
+        """The rate jumps between 10 and 90 deg/min every 45 seconds."""
+        view, temp, temps = self.g.view3d, 200.0, []
+        for second in range(540):
+            temp += (90 if second // 45 % 2 else 10) / 60.0
+            temps.append(temp)
+        path, _, _ = view.path(list(range(540)), temps, {})
+        rates = [r for s, _, r in path if 90 < s < 450]
+        self.assertLess(max(rates) - min(rates), 25)
+        self.assertAlmostEqual(sum(rates) / len(rates), 50, delta=8)
 
     def test_missing_readings_and_hover(self):
         self.g.append_x(None)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # Roastero, released under GPLv3
 
+import logging
 import os
 import json
 import shutil
@@ -11,8 +12,12 @@ from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 from openroast.qt import QAction
 
+from openroast import phone
 from openroast import roasters
+from openroast import thermometer
+from openroast import updater
 
+from openroast.views import roastdialogs
 from openroast.views import roasttab
 from openroast.views import recipestab
 from openroast.views import aboutwindow
@@ -40,6 +45,20 @@ class MainWindow(QtWidgets.QMainWindow):
         # Create menu.
         self.create_actions()
         self.create_menus()
+        self.start_thermometer()
+        self.phone = self.roast.phone = phone.Phone(self)
+        self.phone.coolPressed.connect(self.roast.cool_from_phone)
+        if roasters.phone_settings()[0]:
+            try:
+                self.phone.start(roasters.phone_settings()[1] or
+                                 phone.new_secret())
+            except OSError:
+                logging.exception('no phone view')
+        graph = self.roast.graphWidget
+        if roasters.graph_view() in graph.VIEWS:
+            graph.show_view(roasters.graph_view())
+        graph.viewChanged = roasters.save_graph_view
+        self.updater = updater.Updater(self, self.roast.check_roaster_status)
 
 
     def create_actions(self):
@@ -83,6 +102,37 @@ class MainWindow(QtWidgets.QMainWindow):
         self.clearReferenceAct = QAction("Remove Reference Roast", self,
             triggered=self.roast.graphWidget.clear_reference)
 
+        self.notesAct = QAction("&Notes for This Roast", self,
+            shortcut=QtGui.QKeySequence("Ctrl+N"),
+            triggered=lambda: self.open_notes())
+        self.logAct = QAction("Roast &Log", self,
+            shortcut=QtGui.QKeySequence("Ctrl+L"),
+            triggered=lambda: roastdialogs.RoastLogDialog(
+                self, self.roast.graphWidget).exec())
+        self.beansAct = QAction("&Beans", self,
+            shortcut=QtGui.QKeySequence("Ctrl+B"),
+            triggered=lambda: roastdialogs.BeansDialog(self).exec())
+        self.suggestAct = QAction("&Suggest a Roast", self,
+            statusTip="A recipe to begin with, for a bean and a degree of roast",
+            triggered=self.suggest)
+        self.phoneAct = QAction("&Phone View", self,
+            statusTip="The roast on your iPhone or Android phone",
+            triggered=lambda: roastdialogs.PhoneDialog(
+                self, self.phone).exec())
+        self.learnAct = QAction("&Learn From Earlier Roasts", self,
+            statusTip="Off: the projection only uses the present roast")
+        self.learnAct.setCheckable(True)
+        self.learnAct.setChecked(roasters.learning())
+        self.learnAct.toggled.connect(self.set_learning)
+        self.tuneAct = QAction("&Improve Projection", self,
+            statusTip="Let the projection learn from your saved roasts",
+            triggered=lambda: roastdialogs.TuneDialog(self, self.roast).exec())
+
+        self.alarmsAct = QAction("&Alarms", self,
+            shortcut=QtGui.QKeySequence("Ctrl+T"),
+            triggered=lambda: roastdialogs.AlarmsDialog(
+                self, self.roast.alarms).exec())
+
         self.openAboutWindow = QAction("&About", self,
             statusTip="About openroast",
             triggered=self.open_about_window)
@@ -104,6 +154,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self.fileMenu.addAction(self.saveRoastGraphAct)
         self.fileMenu.addAction(self.saveRoastGraphCSVAct)
         self.fileMenu.addSeparator()
+
+        # Create roast menu.
+        self.roastMenu = menubar.addMenu("R&oast")
+        for action in (self.suggestAct, self.notesAct, self.logAct, self.beansAct,
+                       self.alarmsAct):
+            self.roastMenu.addAction(action)
+        self.roastMenu.addSeparator()
+        for action in (self.phoneAct, self.learnAct, self.tuneAct):
+            self.roastMenu.addAction(action)
+
+        self.tuneAct.setEnabled(roasters.learning())
 
         # Create roaster menu.
         self.roasterMenu = menubar.addMenu("&Roaster")
@@ -131,9 +192,29 @@ class MainWindow(QtWidgets.QMainWindow):
         self.coolPulsesAct.toggled.connect(self.set_cool_pulses)
         self.roasterMenu.addAction(self.coolPulsesAct)
 
+        self.heatAct = QAction("SR700: heat control", self,
+            triggered=lambda: roastdialogs.HeatDialog(
+                self, self.roaster).exec())
+        self.heatAct.setEnabled(hasattr(type(self.roaster), 'gains'))
+        self.roasterMenu.addAction(self.heatAct)
+
+        self.roasterMenu.addSeparator()
+        self.thermometerMenu = self.roasterMenu.addMenu("Second Thermometer")
+        # The ports are looked up each time.
+        self.thermometerMenu.aboutToShow.connect(self.fill_thermometer_menu)
+
         # Create help menu.
         self.helpMenu = menubar.addMenu("&Help")
         self.helpMenu.addAction(self.openAboutWindow)
+        self.helpMenu.addSeparator()
+        self.updateAct = QAction("Look for &Updates", self,
+            triggered=lambda: self.look_for_updates())
+        self.helpMenu.addAction(self.updateAct)
+        self.autoUpdateAct = QAction("Look for Updates at Start", self)
+        self.autoUpdateAct.setCheckable(True)
+        self.autoUpdateAct.setChecked(updater.automatic())
+        self.autoUpdateAct.toggled.connect(updater.set_automatic)
+        self.helpMenu.addAction(self.autoUpdateAct)
 
     def create_toolbar(self):
         # Create toolbar.
@@ -240,15 +321,99 @@ class MainWindow(QtWidgets.QMainWindow):
         QtWidgets.QMessageBox.information(self, "Roaster changed",
             "Restart Openroast to use the " + action.text() + ".")
 
+    def suggest(self):
+        if self.roast.check_roaster_status():
+            QtWidgets.QMessageBox.warning(
+                self, 'Suggest a Roast', 'Not during a roast.')
+            return
+        dialog = roastdialogs.SuggestDialog(self, self.roast.graphWidget.roaster)
+        if not dialog.exec() or self.roast.check_roaster_status():
+            return
+        self.roast.clear_roast()
+        self.recipes.recipes_obj.load_recipe_json(dialog.recipe)
+        if dialog.name():
+            self.roast.graphWidget.notes['bean'] = dialog.name()
+        self.roast.load_recipe_into_roast_tab()
+        self.select_roast_tab()
+
+    def set_learning(self, on):
+        roasters.save_learning(on)
+        self.tuneAct.setEnabled(on)
+        self.roast.graphWidget.forget_model()
+
     def set_cool_pulses(self, on):
         """Takes effect at once, also during a roast."""
         self.roaster.cool_pulses = on
         roasters.save_sr700_cool_pulses(on)
+
+    def open_notes(self):
+        graph = self.roast.graphWidget
+        dialog = roastdialogs.NotesDialog(self, graph.notes)
+        if dialog.exec():
+            graph.notes = dialog.notes
+            if graph.autosavePath:
+                graph.autosave()
+
+    def fill_thermometer_menu(self):
+        port, unit, place = roasters.thermometer_settings()
+        menu = self.thermometerMenu
+        menu.clear()
+        ports = thermometer.ports()
+        if os.environ.get('OPENROAST_MOCK', '0') == '1':
+            ports.append((thermometer.SIMULATED, 'Simulated'))
+        if port and port not in dict(ports):
+            ports.append((port, '%s (not connected)' % port))
+        for choices, current, key in (
+                ([(None, 'Off')] + ports, port, 'port'),
+                ((('C', 'It sends Celsius'), ('F', 'It sends Fahrenheit')),
+                 unit, 'unit'),
+                ((('beans', 'It is in the beans'), ('air', 'It is in the air')),
+                 place, 'place')):
+            group = QtGui.QActionGroup(menu)
+            for value, label in choices:
+                action = QAction(label, menu)
+                action.setCheckable(True)
+                action.setChecked(value == current)
+                action.triggered.connect(
+                    lambda _checked=False, key=key, value=value:
+                    self.set_thermometer(**{key: value}))
+                group.addAction(action)
+                menu.addAction(action)
+            menu.addSeparator()
+
+    def set_thermometer(self, **changes):
+        port, unit, place = roasters.thermometer_settings()
+        new = dict(dict(port=port, unit=unit, place=place), **changes)
+        roasters.save_thermometer_settings(**new)
+        self.start_thermometer()
+
+    def start_thermometer(self):
+        port, unit, place = roasters.thermometer_settings()
+        if self.roast.thermometer is None:
+            self.roast.thermometer = thermometer.Thermometer()
+        self.roast.thermometer.stop()
+        self.roast.thermometer_place = place
+        simulated = os.environ.get('OPENROAST_MOCK', '0') == '1'
+        if port == thermometer.SIMULATED and not simulated:
+            return
+        if port:
+            self.roast.thermometer.start(
+                port, unit == 'C', lambda: self.roaster.current_temp)
+
+    def look_for_updates(self):
+        if self.roast.check_roaster_status():
+            QtWidgets.QMessageBox.information(self, 'Update',
+                'Not during a roast. Try again when it is over.')
+        else:
+            self.updater.look(quiet=False)
 
     def open_about_window(self):
         self.aboutWindow = aboutwindow.About()
         self.aboutWindow.exec()
 
     def closeEvent(self, event):
+        self.phone.stop()
         self.roast.graphWidget.autosave()
+        self.roast.keep_session()
         self.roaster.disconnect()
+        self.roast.thermometer.stop()

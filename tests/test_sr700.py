@@ -6,6 +6,8 @@ roaster would receive.
 """
 import logging
 import multiprocessing
+import os
+import signal
 import struct
 import sys
 import time
@@ -106,6 +108,21 @@ class SR700(unittest.TestCase):
         self.assertEqual((last.state, last.heat, last.fan, last.minutes),
                          (COOLING, 0, 9, 3.0))
 
+    def test_new_gains_wait_for_the_next_roast(self):
+        """200 degrees and a target of 450: full heat with the usual gains."""
+        self.start()
+        self.wait(lambda: self.r.heater_level == 8, 5, 'no full heat')
+        self.r.gains = (0.004, 0, 0)            # 250 * 0.004 = level 1
+        time.sleep(5)                           # longer than a heater cycle
+        self.assertEqual(self.r.heater_level, 8)
+        self.r.idle()
+        time.sleep(1)
+        self.r.time_remaining = 300
+        self.r.roast()
+        time.sleep(5)
+        self.assertEqual(self.r.get_roaster_state(), 'roasting')
+        self.assertEqual(self.r.heater_level, 1)
+
     def test_temperature_is_read(self):
         self.port.temp.value = 321
         self.wait(lambda: self.r.current_temp == 321, 2, 'not read')
@@ -163,6 +180,51 @@ class SR700(unittest.TestCase):
             self.wait(lambda: self.r.connected, 6, 'did not reconnect')
             time.sleep(.6)
             self.assertCooling()
+
+    def test_cools_and_ends_if_the_program_is_killed(self):
+        """The driver's processes used to go on heating by themselves."""
+        def program(pids):
+            r = sr700.freshroastsr700(thermostat=True)
+            r.auto_connect()
+            while not r.connected:
+                time.sleep(.05)
+            r.target_temp, r.fan_speed, r.time_remaining = 450, 5, 300
+            r.roast()
+            pids[:] = [r.comm_process.pid, r.time_process.pid]
+            time.sleep(60)
+        self.r.disconnect()
+        port = self.port = FakePort()
+        pids = multiprocessing.Array('i', 2)
+        with mock.patch('openroast.sr700.serial.Serial', port):
+            # not a daemon, those may not have processes of their own
+            victim = multiprocessing.Process(target=program, args=(pids,))
+            victim.start()
+        self.wait(lambda: port.packets and port.last().heat == 3, 10, 'no heat')
+        os.kill(victim.pid, signal.SIGKILL)
+        victim.join()
+
+        def gone(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+        self.wait(lambda: all(gone(p) for p in pids[:]), 5, 'still running')
+        self.assertCooling()
+
+    def test_goes_on_cooling_after_a_restart(self):
+        self.r.disconnect()
+        del self.port.packets[:]
+        self.r.resume_cooling(90)
+        self.r.auto_connect()
+        self.wait(lambda: self.r.connected, 10, 'did not connect')
+        time.sleep(1)
+        states = [p[5:7] for _, p in self.port.packets if p[1] == 0xAA]
+        self.assertNotIn(IDLE, states)          # that would end the cooling
+        self.assertEqual(states[0], ROASTING)   # else it does not cool
+        self.assertEqual(set(states[1:]), {COOLING})
+        self.assertEqual({p[9] for _, p in self.port.packets}, {0})
+        self.assertIsNone(self.r.fault)
+        self.assertGreater(self.r.time_remaining, 80)
 
     def test_recipe_does_not_go_on_after_a_fault(self):
         self.recipe.load_recipe_json({'steps': [

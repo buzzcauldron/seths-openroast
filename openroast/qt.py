@@ -14,9 +14,9 @@ BINDING = os.environ.get('OPENROAST_QT', 'pyqt6').lower()
 os.environ['QT_API'] = BINDING
 
 if BINDING == 'pyside6':
-    from PySide6 import QtCore, QtGui, QtWidgets
+    from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 elif BINDING == 'pyqt6':
-    from PyQt6 import QtCore, QtGui, QtWidgets
+    from PyQt6 import QtCore, QtGui, QtNetwork, QtWidgets
 
     def _promote_enums(module):
         for cls in list(vars(module).values()):
