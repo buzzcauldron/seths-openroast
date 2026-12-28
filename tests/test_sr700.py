@@ -211,6 +211,33 @@ class SR700(unittest.TestCase):
         self.wait(lambda: all(gone(p) for p in pids[:]), 5, 'still running')
         self.assertCooling()
 
+    def test_cool_after_stop(self):
+        self.start()
+        time.sleep(.6)
+        self.r.idle()                       # STOP by mistake
+        self.wait(lambda: self.port.last().state == IDLE, 2, 'not stopped')
+        del self.port.packets[:]
+        self.recipe.cool_beans()
+        time.sleep(1.5)
+        self.assertCooling()
+        sent = [p for _, p in self.port.packets]
+        states = [p[5:7] for p in sent]
+        while states[0] == IDLE:
+            states.pop(0)
+        self.assertEqual(states[:2], [ROASTING] * 2)    # else it is ignored
+        self.assertEqual(set(states[2:]), {COOLING})
+        self.assertEqual({p[9] for p in sent}, {0})     # never any heat
+        self.assertGreater(self.r.time_remaining, 170)
+
+    def test_cool_right_after_roasting_is_sent_at_once(self):
+        self.start()
+        time.sleep(.6)
+        self.r.cool()
+        time.sleep(.6)
+        states = [p[5:7] for _, p in self.port.packets]
+        first = states.index(COOLING)
+        self.assertEqual(set(states[first:]), {COOLING})
+
     def test_goes_on_cooling_after_a_restart(self):
         self.r.disconnect()
         del self.port.packets[:]

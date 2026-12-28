@@ -310,6 +310,7 @@ class freshroastsr700(object):
         # the following two are only used by the comm process
         self._reading_at = 0
         self._roast_packets = 0
+        self._wake_packets = 0
         # P, I and D of the heat control, see gains
         self._gains = sharedctypes.Array('d', [kp, ki, kd])
 
@@ -1132,6 +1133,7 @@ class freshroastsr700(object):
         """Cool although there was no connection. The roaster only accepts
         cooling after roasting, so begin with that briefly, without heat."""
         self._send(b'\x04\x02')
+        self._wake_packets = 2
         time.sleep(0.25)
 
     def resume_cooling(self, seconds):
@@ -1314,6 +1316,16 @@ class freshroastsr700(object):
         else:
             self._roast_packets = 0
             heat = 0
+        # The roaster ignores cooling after a stop: seen on a real SR700, where
+        # hot beans stayed at 330 deg F for a minute. So begin with roasting,
+        # without heat, for half a second.
+        if state == b'\x04\x04' and self._wake_packets < 2:
+            self._wake_packets += 1
+            state = b'\x04\x02'
+        elif state in (b'\x04\x02', b'\x04\x04'):
+            self._wake_packets = 2
+        else:
+            self._wake_packets = 0
         packet = (
             self._header.value +
             self._temp_unit.value +

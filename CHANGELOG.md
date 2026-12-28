@@ -83,6 +83,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   the simulated roaster in `Simulated Roasts`.
 - The boxes above the controls show the temperature the recipe ends at and the time
   of the drop. Both follow a marked first crack, more time and the sliders.
+- COOL works after STOP on the SR700. The roaster ignored it, and the beans stayed
+  hot.
 - **+0:30** makes the present step longer. In the first minute of cooling it, or
   ROAST, goes back to the last heat for 30 seconds. ROAST used to go on with a
   target of 150, without any heat. Not after a fault.
