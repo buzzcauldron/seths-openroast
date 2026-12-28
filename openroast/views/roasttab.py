@@ -35,6 +35,8 @@ def signals_blocked(*widgets):
 
 
 class RoastTab(QtWidgets.QWidget):
+    TIME_WITHOUT_RECIPE = 300       # seconds, if none was set
+
     CONTINUE = 120          # seconds in which a roast can be continued
 
     def __init__(self, roaster, recipes):
@@ -510,7 +512,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create start roast button.
         self.startButton = QtWidgets.QPushButton("ROAST")
         self.startButton.setObjectName("roastButton")
-        self.startButton.clicked.connect(self.roaster.roast)
+        self.startButton.clicked.connect(self.start_roast)
         buttonPanel.addWidget(self.startButton, 0, 0)
 
         # Create cool button.
@@ -762,6 +764,14 @@ class RoastTab(QtWidgets.QWidget):
     def cool_beans(self):
         self.recipes.cool_beans()
         self.update_controllers()
+
+    def start_roast(self, _checked=False):
+        # With no time left it would stop again within two seconds.
+        if (self.roaster.time_remaining < 1 and
+                not self.recipes.check_recipe_loaded()):
+            self.roaster.time_remaining = self.TIME_WITHOUT_RECIPE
+            self.update_section_time()
+        self.roaster.roast()
 
     def next_section(self):
         self.recipes.move_to_next_section()

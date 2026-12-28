@@ -448,8 +448,26 @@ class WithTab(Home):
         self.assertEqual(page['levels'], ['City', 'City+', 'Full City'])
         self.assertEqual(page['kind'], 'Other natural or honey')
         self.assertEqual(page['name'], 'Rwanda Dry Process Example Lot')
+        page = suggest.read_page('Kenya Example AA\nJuicy. City to Full City+. '
+                                 'Good for espresso.')
+        self.assertEqual((page['levels'][0], page['levels'][-1]),
+                         ('City', 'Full City+'))
         for text in ('', '\0' * 99, 'x' * 10 ** 6, '\n' * 10 ** 6, 'city ' * 10 ** 5):
             self.assertFalse(any(suggest.read_page(text).values()))
+
+    def test_a_link_has_the_name(self):
+        for link, name, kind in (
+                ('https://shop.example/products/peru-example-lot-8499?_pos=8&q=x',
+                 'Peru Example Lot', 'Colombia and other washed'),
+                ('https://shop.example/kenya-example-aa.html\n',
+                 'Kenya Example AA', 'Kenya and other dense, washed'),
+                ('www.shop.example/a/ethiopia-dry-process-guji/',
+                 'Ethiopia Dry Process Guji', 'Ethiopia, natural')):
+            self.assertEqual(suggest.read_page(link),
+                             dict(name=name, kind=kind, levels=[]))
+        for link in ('https://shop.example', 'https://peru.example/',
+                     'https://shop.example/cart?x=peru', 'https://', 'http://%00'):
+            self.assertFalse(any(suggest.read_page(link).values()), link)
 
     def test_paste_a_page(self):
         dialog = roastdialogs.SuggestDialog(None, 'SR700')
@@ -457,6 +475,11 @@ class WithTab(Home):
         dialog.read_page()
         self.assertEqual(dialog.levels.checkedButton().text(), 'City+')
         self.assertIn('Rwanda', dialog.recipe['roastName'])
+        QtWidgets.QApplication.clipboard().setText(
+            'https://shop.example/products/peru-example-lot-1')
+        dialog.read_page()
+        self.assertEqual(dialog.name(), 'Peru Example Lot')
+        self.assertIn('usual one', dialog.found.text())
         QtWidgets.QApplication.clipboard().setText('nothing here')
         dialog.read_page()
         self.assertIn('No bean', dialog.found.text())

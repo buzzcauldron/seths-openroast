@@ -101,6 +101,9 @@ class OpenroastApp(object):
             self.window.roast.restore(session)
         self.window.show()
         updater.remove_old()
+        if (self.window.roast.graphWidget.roaster == 'SR700' and
+                not MOCK_HARDWARE):
+            self.window.driver.start()
         if updater.automatic():
             QtCore.QTimer.singleShot(3000, self.window.updater.look)
         sys.exit(self.app.exec())

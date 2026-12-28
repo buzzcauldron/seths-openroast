@@ -73,6 +73,11 @@ This fork has been run on macOS and, in Docker, on Linux. It has not been tested
 on Windows. `build_mac.sh`, `build_win.ps1` and `build_tools` are for Openroast
 1.2 and do not work with this version.
 
+**SR700 on a Mac:** macOS has no driver for its USB chip (CH341, `1A86:5523`). When
+the roaster is plugged in, Openroast offers to get the one from the chip's maker,
+[WCH](https://github.com/WCHSoftGroup/ch34xser_macos), checks its signature and
+opens it. Click **Install** there, then allow it in System Settings.
+
 **SR700 on Linux:** allow access to the USB port once, then plug the roaster in
 again:
 
@@ -163,9 +168,9 @@ from [published SR700 roasts](https://github.com/philstyle/roast_log), where the
 built-in sensor read about 427 °F at first crack, and yours can differ. Mark
 first crack in two or more roasts and the suggestions move to your roaster.
 
-For beans from a shop, copy the bean's page in your browser and press **Paste a
-Bean Page**: it picks out the origin, process and recommended roast. Check what
-it found. The suggestion window is for the SR700 only.
+For beans from a shop, open the bean's page in your browser, select all, copy, and
+press **Paste a Bean Page or Link**: it picks out the origin, process and
+recommended roast. A copied link gives only the name. Check what it found. The suggestion window is for the SR700 only.
 
 ## Phone
 

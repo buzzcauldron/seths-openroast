@@ -9,6 +9,7 @@ temperatures plus that. How the kinds of coffee differ is common roasting
 advice; it was not measured.
 """
 import re
+import urllib.parse
 
 CRACK = 427             # deg F
 MOST_SHIFT = 25         # for a roaster whose first crack is elsewhere
@@ -173,15 +174,39 @@ def _after(label, lines):
     return ''
 
 
+def name_in_link(text):
+    """The name of a bean from the link to its page, or ''. Fetches nothing."""
+    text = text.strip()
+    if len(text) > 2000 or not re.match(r'(?:https?://|www\.)\S+$', text, re.I):
+        return ''
+    path = re.sub(r'^(?:https?://)?[^/?#]*', '', text, flags=re.I)
+    path = re.split(r'[?#]', path)[0].rstrip('/')
+    words = re.sub(r'\.html?$', '', path.rsplit('/', 1)[-1])
+    words = re.split(r'[-_+\s]+', urllib.parse.unquote(words))
+    if len(words) > 1 and words[-1].isdigit():
+        words.pop()             # the number of the article
+    name = ' '.join(w.upper() if w in ('swp', 'aa', 'ab', 'png') else
+                    w[:1].upper() + w[1:] for w in words if w.isprintable())
+    return name[:70] if kind_of(name) else ''
+
+
 def read_page(text):
     """What the copied text of a bean's page says: {'name', 'kind', 'levels'}.
     Each can be empty. Only made out from words, so show it to the user."""
+    link = name_in_link(text)
+    if link:
+        return dict(name=link, kind=kind_of(link), levels=[])
     lines = [' '.join(line.split()) for line in text[:LONGEST_PAGE].splitlines()]
     lines = [line for line in lines if line][:MOST_LINES]
     process = _after(r'process(?:ing)?(?: method| type)?', lines)
     country = _after(r'country|origin', lines)
     advice = _after(r'(?:roast(?:ing)? recommendations?|recommended roasts?'
                     r'(?: level)?|roast levels?)', lines)
+    if not levels_in(advice):       # some only say it in a sentence
+        spoken = re.search(r'\b(?:full[ -])?city\s?\+?\s*(?:to|-|\u2013)\s*'
+                           r'(?:full[ -]city\s?\+?|city\s?\+|vienna|french)',
+                           '\n'.join(lines), re.IGNORECASE)
+        advice = spoken.group() if spoken else ''
     # A title has more than the bare name of a country, as in a menu, and is
     # shorter than a sentence.
     names = [line for line in lines if 1 < len(line.split()) and

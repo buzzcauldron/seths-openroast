@@ -95,6 +95,26 @@ class Tab(unittest.TestCase):
         self.recipe.move_to_next_section()      # the time is up
         self.assertEqual(self.r.state, 'idle')
 
+    def test_roast_without_a_time_gets_one(self):
+        self.tab.startButton.click()
+        self.assertEqual((self.r.state, self.r.time_remaining),
+                         ('roasting', 300))
+        self.assertEqual(self.tab.sectionTimeLabel.text(), '05:00')
+        self.r.idle()
+        self.r.time_remaining = 42          # what was set stays
+        self.tab.startButton.click()
+        self.assertEqual(self.r.time_remaining, 42)
+
+    def test_cools_when_the_time_is_up_without_a_recipe(self):
+        self.tab.startButton.click()
+        self.r.time_remaining = 0
+        self.recipe.move_to_next_section()
+        self.assertEqual((self.r.state, self.r.target_temp,
+                          self.r.time_remaining), ('cooling', 150, 180))
+        self.r.time_remaining = 0
+        self.recipe.move_to_next_section()
+        self.assertEqual(self.r.state, 'idle')
+
     def test_cool_works_without_a_recipe(self):
         self.tab.startButton.click()
         self.tab.coolButton.click()
@@ -206,12 +226,31 @@ class Tab(unittest.TestCase):
         self.assertEqual(seen, [('roasting', 450), ('cooling', 150),
                                 ('idle', 150)])
 
+    def test_target_in_3d_has_its_own_rate(self):
+        from openroast.views.graph3d import Roast3D
+        nan = float('nan')
+        # 10 degrees up every 30 seconds, then the cooling
+        x = [s for n in range(12) for s in (30 * n, 30 * n + 30)] + [360, 540]
+        y = [t for n in range(12) for t in (300 + 10 * n,) * 2] + [nan, nan]
+        path = Roast3D.target_path(x, y)
+        self.assertEqual((path[0][0], path[-1][0]), (0, 360))
+        self.assertEqual((path[0][1], path[-1][1]), (300, 410))
+        middle = [r for s, _, r in path if 120 < s < 240]
+        self.assertTrue(all(17 < r < 23 for r in middle), middle)
+        self.assertTrue(all(p == p for point in path for p in point))
+        for x, y in (((), ()), ([0, 3], [250, 250]), ([0, 9], [nan, nan])):
+            self.assertEqual(Roast3D.target_path(x, y), [])
+
     def test_clear(self):
         self.load(step(350, 60), COOLING)
         self.tab.startButton.click()
         self.tab.clear_roast()
         self.assertFalse(self.recipe.check_recipe_loaded())
         self.assertEqual((self.r.target_temp, self.r.time_remaining), (150, 0))
+        # Cleared in the middle of a roast: the beans are hot.
+        self.recipe.move_to_next_section()
+        self.assertEqual(self.r.state, 'cooling')
+        self.r.time_remaining = 0
         self.recipe.move_to_next_section()
         self.assertEqual(self.r.state, 'idle')
 
@@ -355,7 +394,7 @@ class Graph(unittest.TestCase):
         for _ in range(3):
             self.tab.update_data()
         self.assertTrue(view._projected)
-        self.assertIn(self.r.target_temp, view._target[1])
+        self.assertIn(self.r.target_temp, view._target_for[1])
         view.resize(400, 300)
         with mock.patch('logging.exception') as failed:
             for view.yaw in range(0, 360, 15):

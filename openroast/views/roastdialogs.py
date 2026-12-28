@@ -568,10 +568,10 @@ class SuggestDialog(Dialog):
         form.addRow(QtWidgets.QLabel('Kind'), self.kind)
         self.body.addLayout(form)
         self.advice = []
-        self.paste = QtWidgets.QPushButton('PASTE A BEAN PAGE')
+        self.paste = QtWidgets.QPushButton('PASTE A BEAN PAGE OR LINK')
         self.paste.setAutoDefault(False)
-        self.paste.setToolTip('Copy the page of a bean in your browser first: '
-                              'its title, process and recommended roast')
+        self.paste.setToolTip('Copy the link or, for the recommended roast too, '
+                              'the whole text of a bean\'s page')
         self.paste.clicked.connect(lambda _checked=False: self.read_page())
         self.body.addWidget(self.paste)
         self.found = self.text('')
@@ -612,8 +612,9 @@ class SuggestDialog(Dialog):
         page = suggest.read_page(QtWidgets.QApplication.clipboard().text())
         self.found.show()
         if not any(page.values()):
-            self.found.setText('No bean found in what you copied. Copy its '
-                               'title, process and recommended roast.')
+            self.found.setText(
+                'No bean found in what you copied. On its page in your '
+                'browser, select all, copy, and press this again.')
             return
         self.advice = []
         if page['name']:
@@ -626,6 +627,11 @@ class SuggestDialog(Dialog):
             page['name'] or 'no name',
             ' to '.join(dict.fromkeys((self.advice[0], self.advice[-1])))
             if self.advice else 'not found'))
+        if not self.advice:
+            self.found.setText(
+                'Found: %s. The roast level is the usual one for this kind. '
+                'For the seller\'s, select all on the page, copy, and press '
+                'this again.' % (page['name'] or page['kind'] or 'no name'))
 
     def usual_level(self, *_):
         usual = suggest.KINDS[self.kind.currentText()][0]

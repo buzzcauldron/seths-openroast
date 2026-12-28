@@ -218,6 +218,13 @@ class Recipe(object):
                 self.load_current_section()
                 # call back into RoastTab window
                 self.app.roasttab_flag_update_controllers()
+        elif self.roaster.get_roaster_state() == 'roasting':
+            # The time is up: do not leave the beans in the heat.
+            self.roaster.time_remaining = COOL_SECONDS
+            self.roaster.cool()
+            self.roaster.target_temp = 150
+            self.roaster.fan_speed = 9
+            self.app.roasttab_flag_update_controllers()
         else:
             self.roaster.idle()
 

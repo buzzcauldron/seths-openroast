@@ -15,6 +15,7 @@ from openroast.qt import QAction
 from openroast import phone
 from openroast import roasters
 from openroast import thermometer
+from openroast import driver
 from openroast import updater
 
 from openroast.views import roastdialogs
@@ -59,6 +60,7 @@ class MainWindow(QtWidgets.QMainWindow):
             graph.show_view(roasters.graph_view())
         graph.viewChanged = roasters.save_graph_view
         self.updater = updater.Updater(self, self.roast.check_roaster_status)
+        self.driver = driver.Helper(self, lambda: self.roast.roaster.connected)
 
 
     def create_actions(self):

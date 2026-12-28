@@ -49,8 +49,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   first crack you marked in earlier roasts, if learning is on. It knows 37
   origins and their regions, washed, natural, honey, wet-hulled and decaf. It is
   also a button in the Recipes tab.
-- **Paste a Bean Page** in that window reads the origin, process and recommended
-  roast from the text of a seller's page that you copied. It fetches nothing.
+- **Paste a Bean Page or Link** in that window reads the origin, process and
+  recommended roast from the text of a seller's page that you copied, or just the
+  name from its link. It fetches nothing.
+- macOS: if the SR700 is plugged in without a driver for its USB chip, Openroast
+  offers to download the maker's, checks its signature, opens it, and leads to the
+  setting that allows it.
 - Seven recipes in Starting Points, one per origin. Their temperatures come from
   60 published SR700 roasts; the differences between origins are common advice.
   None has been roasted.
@@ -67,6 +71,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The axes stay as they are during a roast.
 - 3D view, a flight plan. Each roast is a path through
   time, temperature and rate of rise, with its events, target and projection.
+  The target and the projection have their own rate of rise, and a trace on the
+  floor.
 - Target temperature on the graph, and a readout under the mouse.
 - Roasts of a minute or more are saved in `Documents/Openroast/Roasts`, those with
   the simulated roaster in `Simulated Roasts`.
@@ -93,6 +99,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   `openroast/sr700.py` (MIT license) and no longer a dependency.
 
 ### Fixed
+- ROAST without a recipe or a section time stopped again within two seconds. It
+  now begins with five minutes, and cools for three when the time is up.
 - The target line and the projection count the extra second that every recipe step
   takes. They were up to 80 seconds early at the end of a recipe with many steps.
 - The roast tab stopped updating during a step of zero seconds.

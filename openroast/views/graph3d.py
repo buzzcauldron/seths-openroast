@@ -14,6 +14,7 @@ CAMERA = 4.0            # distance; the scene is about 2 wide
 PIXEL = 2               # size of the drawn pixels
 POINTS = 120            # per path
 CALM = 60               # seconds to each side the rate is averaged over
+EVERY = 5               # seconds between the points of the target
 WIDE = 0.45             # half the width of the grid
 
 
@@ -32,7 +33,8 @@ class Roast3D(vector.Drawing):
         self._cache = {}
         self._now = None            # (path, waypoints) of the current roast
         self._others = []           # [(name, path, waypoints)]
-        self._projected, self._target = [], ((), ())
+        self._projected, self._target = [], []
+        self._target_for = None
         self.setToolTip('Time, temperature and rate of rise (two-minute '
                         'average). Drag to turn, '
                         'double-click to turn back.')
@@ -85,6 +87,33 @@ class Roast3D(vector.Drawing):
             result.append((second, temp, (sums[b] - sums[a]) / (b - a)))
         return result
 
+    @staticmethod
+    def target_path(seconds, temps):
+        """The target line as a path with its own rate of rise, evened out
+        over its steps: they have no rate but none or endless."""
+        steps = [(s, t) for s, t in zip(seconds, temps) if t == t]
+        if len(steps) < 2 or steps[-1][0] - steps[0][0] < 2 * EVERY:
+            return []
+        first, last = steps[0][0], steps[-1][0]
+        line, i = [], 0
+        for n in range(int((last - first) / EVERY) + 1):
+            while i + 1 < len(steps) and steps[i + 1][0] <= first + n * EVERY:
+                i += 1
+            line.append(steps[i][1])
+        # A window that gets shorter at the ends keeps them where they are.
+        for _ in range(2):
+            sums = [0.0]
+            for t in line:
+                sums.append(sums[-1] + t)
+            line = [(sums[i + w + 1] - sums[i - w]) / (2 * w + 1)
+                    for i in range(len(line))
+                    for w in (min(CALM // EVERY, i, len(line) - 1 - i),)]
+        points = [(first + n * EVERY, t,
+                   (line[min(n + 1, len(line) - 1)] - line[max(n - 1, 0)]) * 60 /
+                   EVERY / (min(n + 1, len(line) - 1) - max(n - 1, 0)))
+                  for n, t in enumerate(line)]
+        return Roast3D.calm(points)
+
     def set_roasts(self, current, others, end, projected=(), target=((), ())):
         """current: (seconds, temperatures, events). others: the same after a
         name. end: of the time axis. projected: [(second, temperature, rate)], the
@@ -99,7 +128,9 @@ class Roast3D(vector.Drawing):
         self._cache = cache
         path = self.path(*current)
         self._now = path if len(path[0]) > 1 else None
-        self._target = target
+        if self._target_for != target:
+            self._target_for = target
+            self._target = self.target_path(*target)
         self._projected = self._calm_projected(projected)
         self._scale(end)
         self.update()
@@ -237,13 +268,16 @@ class Roast3D(vector.Drawing):
                 painter.drawRect(QtCore.QRectF(at.x() - 1.5, at.y() - 1.5, 3, 3))
             if name == 'REF':
                 texts.append((spot(path[-1]), 6, 4, 'REF', level))
-        # The target on the back wall, where nothing moves it.
-        steps = [spot((s, t, 0.0)) for s, t in zip(*self._target) if t == t]
-        if steps:
-            line(steps, 150, [4, 3])
-            texts.append((steps[-1], 6, -6, 'TARGET', 150))
+        if self._target:
+            line([ground(p) for p in self._target], 60, [4, 3])
+            line([spot(p) for p in self._target], 150, [4, 3])
+            texts.append((spot(self._target[-1]), 6, -6, 'TARGET', 150))
         if len(self._projected) > 1:
             pen = vector.pen(255, 0.9)
+            pen.setColor(QtGui.QColor(vector.PASTEL).darker(230))
+            painter.setPen(pen)
+            painter.drawPolyline(QtGui.QPolygonF(
+                [ground(p) for p in self._projected]))
             pen.setColor(QtGui.QColor(vector.PASTEL))
             painter.setPen(pen)
             painter.drawPolyline(QtGui.QPolygonF(
