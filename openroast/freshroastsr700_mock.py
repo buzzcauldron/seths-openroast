@@ -10,8 +10,7 @@ import struct
 import binascii
 import math
 
-from freshroastsr700 import pid
-from freshroastsr700 import exceptions
+from openroast.sr700 import PID, RoasterLookupError, RoasterValueError
 
 class freshroastsr700(object):
     """A class to interface with a freshroastsr700 coffee roaster."""
@@ -154,7 +153,7 @@ class freshroastsr700(object):
     def fan_speed(self, value):
         """Verifies the value is between 1 and 9 inclusively."""
         if value not in range(1, 10):
-            raise exceptions.RoasterValueError
+            raise RoasterValueError
 
         self._fan_speed.value = value
 
@@ -167,7 +166,7 @@ class freshroastsr700(object):
     def heat_setting(self, value):
         """Verifies that the heat setting is between 0 and 3."""
         if value not in range(0, 4):
-            raise exceptions.RoasterValueError
+            raise RoasterValueError
 
         self._heat_setting.value = value
 
@@ -178,7 +177,7 @@ class freshroastsr700(object):
     @target_temp.setter
     def target_temp(self, value):
         if value not in range(150, 551):
-            raise exceptions.RoasterValueError
+            raise RoasterValueError
 
         self._target_temp.value = value
 
@@ -189,7 +188,7 @@ class freshroastsr700(object):
     @current_temp.setter
     def current_temp(self, value):
         if value not in range(150, 551):
-            raise exceptions.RoasterValueError
+            raise RoasterValueError
 
         self._current_temp.value = value
 
@@ -284,7 +283,7 @@ class freshroastsr700(object):
         # then succeed
         self._connect_attempts += 1
         if self._connect_attempts < 20:
-            raise exceptions.RoasterLookupError
+            raise RoasterLookupError
         self._connect_attempts = 0
         
         # port = utils.find_device('1A86:5523')
@@ -366,7 +365,7 @@ class freshroastsr700(object):
                 self._connect()
                 self._connected.value = 1
                 break
-            except exceptions.RoasterLookupError:
+            except RoasterLookupError:
                 time.sleep(.25)
        
     def disconnect(self):
@@ -400,7 +399,7 @@ class freshroastsr700(object):
         pidc = None
         heater = None
         if(thermostat):
-            pidc = pid.PID(kp, ki, kd,
+            pidc = PID(kp, ki, kd,
                            Output_max=heater_segments,
                            Output_min=0
                            )

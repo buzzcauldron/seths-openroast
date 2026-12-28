@@ -32,6 +32,17 @@ def save_model(model):
     settings.sync()
 
 
+def sr700_cool_pulses():
+    """Whether to cool between heat pulses, for SR700s that ignore heat off."""
+    return _settings().value('sr700_cool_pulses') in (True, 'true')
+
+
+def save_sr700_cool_pulses(on):
+    settings = _settings()
+    settings.setValue('sr700_cool_pulses', bool(on))
+    settings.sync()
+
+
 def create_roaster(model, mock=False):
     if model == 'sr900':
         if mock:
@@ -42,5 +53,7 @@ def create_roaster(model, mock=False):
     if mock:
         from openroast import freshroastsr700_mock as driver
     else:
-        import freshroastsr700 as driver
-    return driver.freshroastsr700(thermostat=True)
+        from openroast import sr700 as driver
+    roaster = driver.freshroastsr700(thermostat=True)
+    roaster.cool_pulses = sr700_cool_pulses()
+    return roaster

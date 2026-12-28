@@ -20,7 +20,7 @@ COPY docker/entrypoint.sh /usr/local/bin/openroast-entrypoint
 RUN chmod 755 /usr/local/bin/openroast-entrypoint
 
 # Fill the browser view with the main window; dialogs keep their own size.
-RUN sed -i 's#</applications>#<application type="normal" title="Openroast*"><maximized>yes</maximized></application></applications>#' \
+RUN sed -i 's#</applications>#<application type="normal" title="*Openroast v*"><maximized>yes</maximized></application></applications>#' \
     /etc/xdg/openbox/rc.xml
 
 USER roaster

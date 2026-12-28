@@ -1,0 +1,534 @@
+# -*- coding: utf-8 -*-
+"""Buttons, sliders and recipes together, as the user operates them."""
+import glob
+import json
+import logging
+import multiprocessing
+import os
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+from unittest import mock
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+import openroast
+from openroast import roasters, sr900
+from openroast.controllers.recipe import COOL_SECONDS, Recipe
+from openroast.qt import QtCore, QtWidgets
+from openroast.sr900_sim import Machine, SimLink
+from openroast.views.mainwindow import MainWindow
+from openroast.views.recipeeditorwindow import RecipeEditor
+from openroast.views.roasttab import RoastTab
+
+SCALE = 1 / 40.0
+logging.disable(logging.CRITICAL)
+app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def step(temp, seconds, fan=5):
+    return dict(targetTemp=temp, sectionTime=seconds, fanSpeed=fan)
+
+
+COOLING = dict(cooling=True, sectionTime=60, fanSpeed=9)
+
+
+class FakeRoaster(object):
+    """Holds values and records the state, without a clock."""
+    CS_CONNECTING = 0
+    connect_state = 1
+    connected = True
+
+    def __init__(self):
+        self.state = 'idle'
+        self.current_temp = self.target_temp = 150
+        self.fan_speed = 1
+        self.time_remaining = self.total_time = 0
+
+    def get_roaster_state(self):
+        return self.state
+
+    def roast(self):
+        self.state = 'roasting'
+
+    def cool(self):
+        self.state = 'cooling'
+
+    def idle(self):
+        self.state = 'idle'
+
+    def disconnect(self):
+        pass
+
+
+def build(roaster):
+    main = types.SimpleNamespace()
+    recipe = Recipe(roaster, main)
+    tab = RoastTab(roaster, recipe)
+    tab.timer.stop()
+    tab.graphWidget.graphTimer.stop()
+    main.roasttab_flag_update_controllers = tab.schedule_update_controllers
+    return recipe, tab
+
+
+class Tab(unittest.TestCase):
+    def setUp(self):
+        self.r = FakeRoaster()
+        self.recipe, self.tab = build(self.r)
+        self.tab.update_data()          # enables the tab
+
+    def load(self, *steps):
+        self.recipe.load_recipe_json({'steps': list(steps)})
+        self.tab.load_recipe_into_roast_tab()
+
+    def test_cool_ends_the_recipe(self):
+        self.load(step(350, 60), step(450, 60), COOLING)
+        self.tab.startButton.click()
+        self.tab.coolButton.click()
+        self.assertEqual((self.r.state, self.r.target_temp, self.r.fan_speed,
+                          self.r.time_remaining),
+                         ('cooling', 150, 9, COOL_SECONDS))
+        self.assertEqual(self.tab.targetTempLabel.text(), '150')
+        self.recipe.move_to_next_section()      # the time is up
+        self.assertEqual(self.r.state, 'idle')
+
+    def test_cool_works_without_a_recipe(self):
+        self.tab.startButton.click()
+        self.tab.coolButton.click()
+        self.assertEqual((self.r.state, self.r.time_remaining),
+                         ('cooling', COOL_SECONDS))
+        self.recipe.move_to_next_section()
+        self.assertEqual(self.r.state, 'idle')
+
+    def test_roast_again_after_cool_starts_from_the_first_step(self):
+        self.load(step(350, 60), step(450, 60), COOLING)
+        self.tab.startButton.click()
+        self.tab.coolButton.click()
+        self.tab.stopButton.click()
+        self.tab.reset_current_roast()
+        self.assertEqual((self.recipe.get_current_step_number(),
+                          self.r.target_temp, self.r.time_remaining,
+                          self.r.state), (0, 350, 60, 'idle'))
+
+    def test_cool_wins_against_a_step_change_at_the_same_time(self):
+        entered, release = threading.Event(), threading.Event()
+        self.load(step(350, 60), step(450, 60), COOLING)
+        self.r.state = 'roasting'
+        plain_roast = self.r.roast
+
+        def slow_roast():
+            entered.set()
+            release.wait(5)
+            plain_roast()
+
+        self.r.roast = slow_roast
+        timer = threading.Thread(target=self.recipe.move_to_next_section)
+        timer.start()
+        self.assertTrue(entered.wait(5))
+        button = threading.Thread(target=self.recipe.cool_beans)
+        button.start()
+        time.sleep(.05)
+        release.set()
+        timer.join(5)
+        button.join(5)
+        self.assertEqual((self.r.state, self.r.target_temp), ('cooling', 150))
+
+    def test_zero_second_step(self):
+        self.tab.setEnabled(False)
+        self.load(step(350, 0), step(400, 60))
+        self.tab.update_data()
+        self.assertTrue(self.tab.isEnabled())
+        self.assertEqual(self.tab.sectionBars[0].value(), 100)
+
+    def test_progress_stays_in_range(self):
+        self.load(step(350, 60))
+        for left, shown in ((60, 0), (30, 50), (0, 100), (200, 0)):
+            self.r.time_remaining = left
+            self.tab.update_data()
+            self.assertEqual(self.tab.sectionBars[0].value(), shown)
+
+    def test_long_section_is_not_cut(self):
+        self.load(step(350, 1200))
+        self.tab.update_data()
+        self.assertEqual(self.r.time_remaining, 1200)
+        self.assertEqual(self.tab.sectionTimeLabel.text(), '20:00')
+
+    def test_refresh_never_writes_to_the_roaster(self):
+        class Guarded(FakeRoaster):
+            armed = False
+
+            def __setattr__(self, name, value):
+                if self.armed and name in ('time_remaining', 'target_temp',
+                                           'fan_speed'):
+                    raise AssertionError('%s was written' % name)
+                object.__setattr__(self, name, value)
+
+        r = Guarded()
+        _, tab = build(r)
+        r.time_remaining, r.target_temp, r.fan_speed = 77, 333, 7
+        r.armed = True
+        tab.update_data()
+        tab.update_controllers()
+        self.assertEqual((tab.sectTimeSlider.value(), tab.tempSlider.value(),
+                          tab.fanSlider.value()), (77, 333, 7))
+
+    def test_user_input_reaches_the_roaster(self):
+        t, r = self.tab, self.r
+        for widget, value, name in (
+                (t.tempSlider, 400, 'target_temp'),
+                (t.tempSpinBox, 410, 'target_temp'),
+                (t.fanSlider, 6, 'fan_speed'),
+                (t.fanSpeedSpinBox, 7, 'fan_speed'),
+                (t.sectTimeSlider, 120, 'time_remaining')):
+            widget.setValue(value)
+            self.assertEqual(getattr(r, name), value)
+        self.assertEqual((t.tempSlider.value(), t.fanSlider.value()), (410, 7))
+        for seconds in (90, 1200):
+            t.sectTimeSpinBox.setTime(QtCore.QTime(0, 0, 0).addSecs(seconds))
+            self.assertEqual(r.time_remaining, seconds)
+
+    def test_section_labels(self):
+        for seconds, text in ((0, '0:00'), (61, '1:01'), (65, '1:05'),
+                              (600, '10:00')):
+            self.assertEqual('%s:%s' % self.tab.calc_display_time(seconds),
+                             text)
+
+    def test_next_button_walks_through_the_recipe(self):
+        self.load(step(350, 60), step(450, 50), COOLING)
+        self.tab.startButton.click()
+        seen = []
+        for _ in range(3):
+            self.tab.next_section()
+            seen.append((self.r.state, self.r.target_temp))
+        self.assertEqual(seen, [('roasting', 450), ('cooling', 150),
+                                ('idle', 150)])
+
+    def test_clear(self):
+        self.load(step(350, 60), COOLING)
+        self.tab.startButton.click()
+        self.tab.clear_roast()
+        self.assertFalse(self.recipe.check_recipe_loaded())
+        self.assertEqual((self.r.target_temp, self.r.time_remaining), (150, 0))
+        self.recipe.move_to_next_section()
+        self.assertEqual(self.r.state, 'idle')
+
+
+class Graph(unittest.TestCase):
+    """Events, phases, reference and saved roasts."""
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = mock.patch.dict(os.environ, HOME=home.name, USERPROFILE=home.name)
+        env.start()
+        self.addCleanup(env.stop)
+        self.home = home.name
+        self.r = FakeRoaster()
+        _, self.tab = build(self.r)
+        self.tab.update_data()
+        self.g = self.tab.graphWidget
+
+    def run_for(self, seconds, state='roasting'):
+        self.r.state = state
+        self.tab.update_data()
+        for _ in range(seconds):
+            self.r.current_temp += 1 if state == 'roasting' else -1
+            self.g.graph_tick()
+
+    def saved(self):
+        folder = self.g.roasts_folder()
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def roast(self):
+        for name, seconds in (('CHARGE', 20), ('DRY END', 50),
+                              ('1C START', 30)):
+            self.run_for(seconds)
+            self.tab.eventButtons[name].click()
+        self.run_for(20)
+        self.run_for(30, 'cooling')
+        self.r.state = 'idle'
+        self.tab.update_data()
+
+    def test_a_whole_roast(self):
+        self.roast()
+        self.assertEqual(self.g.events, {'CHARGE': 20, 'DRY END': 70,
+                                         '1C START': 100, 'DROP': 120})
+        self.assertEqual(self.g.phaseLabel.text(),
+                         'DRY 0:50 50%  BROWN 0:30 30%  DEV 0:20 20%')
+        self.assertEqual(len(self.saved()), 1)
+
+    def test_saved_roast_becomes_the_reference(self):
+        self.roast()
+        path = os.path.join(self.g.roasts_folder(), self.saved()[0])
+        curve = list(self.g.graphYValueList)
+        self.tab.clear_roast_tab_gui()
+        self.assertEqual(len(self.saved()), 1)      # not saved twice
+        self.assertFalse(any(b.isChecked()
+                             for b in self.tab.eventButtons.values()))
+        self.g.load_reference(path)
+        seconds, temps, events = self.g.reference
+        self.assertEqual(events, {'CHARGE': 20, 'DRY END': 70,
+                                  '1C START': 100, 'DROP': 120})
+        self.assertTrue(all(abs(a - b) < .01 for a, b in zip(temps, curve)))
+        self.run_for(35)
+        self.tab.eventButtons['CHARGE'].click()     # 15 seconds later
+        self.assertEqual(self.g._aligned_reference()[0][0], seconds[0] + 15)
+        self.assertIn('vs REF', self.g.readoutLabel.text())
+        self.g.graphFigure.canvas.draw()
+
+    def test_marks_can_be_removed(self):
+        button = self.tab.eventButtons['1C START']
+        button.click()                              # nothing to mark yet
+        self.assertFalse(button.isChecked())
+        self.run_for(10)
+        button.click()
+        self.assertTrue(button.isChecked())
+        button.click()
+        self.assertFalse(button.isChecked())
+        self.assertEqual(self.g.events, {})
+
+    def test_heat_again_after_cooling_removes_drop(self):
+        self.run_for(10)
+        self.run_for(5, 'cooling')
+        self.assertIn('DROP', self.g.events)
+        self.run_for(5)
+        self.assertNotIn('DROP', self.g.events)
+
+    def test_short_roasts_are_not_saved(self):
+        self.run_for(30)
+        self.r.state = 'idle'
+        self.tab.update_data()
+        self.tab.clear_roast_tab_gui()
+        self.assertEqual(self.saved(), [])
+
+    def test_unwritable_folder_does_not_disturb_the_roast(self):
+        with open(os.path.join(self.home, 'Documents'), 'w'):
+            pass
+        self.roast()
+        self.assertIn('DROP', self.g.events)
+
+    def test_old_and_wrong_files(self):
+        path = os.path.join(self.home, 'x.csv')
+        for text, good in (
+                ('Seconds,Temperature\n0,150\n1,151\n', True),
+                ('Seconds,Temperature,Smoothed,RoR\n0,150,,\n1,9,151.0,\n',
+                 True),
+                ('', False), ('a,b\n1,2\n', False),
+                ('Seconds,Temperature\n0,x\n', False)):
+            with open(path, 'w') as f:
+                f.write(text)
+            self.g.clear_reference()
+            with mock.patch.object(QtWidgets.QFileDialog, 'getOpenFileName',
+                                   return_value=(path, '')), \
+                    mock.patch.object(QtWidgets.QMessageBox,
+                                      'warning') as warning:
+                self.g.open_reference()
+            self.assertEqual((self.g.reference is not None, warning.called),
+                             (good, not good), text)
+
+    def test_3d_view(self):
+        self.g.button3d.click()                 # nothing to show
+        self.tab.grab()
+        self.roast()
+        self.tab.clear_roast_tab_gui()
+        folder = self.g.roasts_folder()
+        for name in ('x.csv', 'notes.txt'):
+            with open(os.path.join(folder, name), 'w') as f:
+                f.write('no roast')
+        self.run_for(20)
+        self.g.append_x(None)
+        self.g.graph_draw()
+        view = self.g.view3d
+        self.assertEqual([len(points) > 1 for _, points in view._roasts],
+                         [True, True])
+        self.assertRegex(view._roasts[1][0], r'^\d\d-\d\d \d\d:\d\d$')
+        view.resize(400, 300)
+        with mock.patch('logging.exception') as failed:
+            for view.yaw in range(0, 360, 15):
+                for view.pitch in (5, 80):
+                    view.grab()
+            failed.assert_not_called()
+        self.g.button3d.click()
+        self.assertFalse(view.timer.isActive())
+
+    def test_missing_readings_and_hover(self):
+        self.g.append_x(None)
+        self.g.mark('CHARGE')
+        self.g._mouse_moved(types.SimpleNamespace(inaxes=self.g.graphAxes,
+                                                  xdata=40))
+        self.assertIn('--', self.g.readoutLabel.text())
+        self.g.graphFigure.canvas.draw()
+
+
+class WithSR900(unittest.TestCase):
+    """The same through the real driver and the simulated machine."""
+    def setUp(self):
+        self.m = Machine(SCALE)
+        self.r = sr900.SR900(lambda: SimLink(self.m), SCALE)
+        self.addCleanup(self.r.disconnect)
+        self.recipe, self.tab = build(self.r)
+        self.r.set_state_transition_func(self.recipe.move_to_next_section)
+        self.r.auto_connect()
+        self.wait(lambda: self.r.connected, 40)
+
+    def wait(self, condition, seconds):
+        end = time.monotonic() + seconds * SCALE
+        while not condition():
+            self.assertLess(time.monotonic(), end, self.m.log)
+            self.tab.update_data()
+            time.sleep(.005)
+
+    def test_no_heat_after_cool(self):
+        self.recipe.load_recipe_json(
+            {'steps': [step(350, 60), step(450, 120), COOLING]})
+        self.tab.load_recipe_into_roast_tab()
+        self.tab.update_data()
+        self.tab.startButton.click()
+        self.wait(lambda: self.m.heat > 1, 20)
+        self.tab.coolButton.click()
+        self.wait(lambda: self.m.cooling, 10)
+        end = time.monotonic() + 230 * SCALE
+        while time.monotonic() < end:
+            self.tab.update_data()
+            self.assertEqual(self.m.heat, 0)
+            time.sleep(.005)
+        self.assertEqual(self.m.log.count('start'), 1)
+        self.wait(lambda: self.r.get_roaster_state() == 'idle', 400)
+
+    def test_bundled_recipe_runs_all_steps(self):
+        root = os.path.join(os.path.dirname(openroast.__file__), 'static')
+        name = glob.glob(root + '/Recipes/**/fast-rise_v2.json',
+                         recursive=True)[0]
+        with open(name, encoding='utf-8') as f:
+            steps = json.load(f)['steps']
+        self.recipe.load_recipe_json({'steps': steps})
+        self.tab.load_recipe_into_roast_tab()
+        self.tab.update_data()
+        self.tab.startButton.click()
+        seen = []
+
+        def note():
+            now = self.recipe.get_current_step_number()
+            if now not in seen:
+                seen.append(now)
+            return len(seen) == len(steps)
+
+        self.wait(note, sum(s['sectionTime'] for s in steps) + 60)
+        self.assertEqual(seen, list(range(len(steps))))
+        self.wait(lambda: self.m.cooling, 10)
+        self.assertEqual(self.m.log.count('start'), 1)
+
+
+@unittest.skipIf(sys.platform == 'win32', 'the simulated SR700 needs fork')
+class WithSR700(unittest.TestCase):
+    """The simulated SR700, whose clock runs in real time."""
+    def test_no_heat_after_cool(self):
+        method = multiprocessing.get_start_method(allow_none=True)
+        multiprocessing.set_start_method('fork', force=True)
+        self.addCleanup(multiprocessing.set_start_method, method, force=True)
+        from openroast.freshroastsr700_mock import freshroastsr700
+        r = freshroastsr700(thermostat=True)
+        self.addCleanup(r.disconnect)
+        recipe, tab = build(r)
+        r.set_state_transition_func(recipe.move_to_next_section)
+        r.auto_connect()
+        end = time.monotonic() + 30
+        while not r.connected:
+            self.assertLess(time.monotonic(), end, 'did not connect')
+            time.sleep(.1)
+        tab.update_data()
+        recipe.load_recipe_json({'steps': [step(350, 3), step(450, 60)]})
+        tab.load_recipe_into_roast_tab()
+        tab.startButton.click()
+        with mock.patch('openroast.controllers.recipe.COOL_SECONDS', 5):
+            tab.coolButton.click()
+        states = []
+        for _ in range(90):
+            states.append(r.get_roaster_state())
+            time.sleep(.1)
+        self.assertNotIn('roasting', states)
+        self.assertEqual(states[-1], 'idle')
+
+
+class Menu(unittest.TestCase):
+    def test_cool_pulses_is_applied_and_remembered(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ini = os.path.join(folder.name, 'settings.ini')
+        fake = mock.patch.object(roasters, '_settings', lambda: QtCore.QSettings(
+            ini, QtCore.QSettings.Format.IniFormat))
+        fake.start()
+        self.addCleanup(fake.stop)
+        roaster = FakeRoaster()
+        roaster.cool_pulses = False
+        window = MainWindow(Recipe(roaster, None), roaster)
+        self.assertFalse(window.coolPulsesAct.isChecked())
+        for on in (True, False, True):
+            window.coolPulsesAct.trigger()
+            self.assertEqual((roaster.cool_pulses, roasters.sr700_cool_pulses()),
+                             (on, on))
+        self.assertTrue(MainWindow(Recipe(roaster, None),
+                                   roaster).coolPulsesAct.isChecked())
+        del roaster.cool_pulses             # an SR900
+        self.assertFalse(MainWindow(Recipe(roaster, None),
+                                    roaster).coolPulsesAct.isEnabled())
+
+
+class Editor(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = mock.patch.dict(os.environ, HOME=home.name, USERPROFILE=home.name)
+        env.start()
+        self.addCleanup(env.stop)
+        self.path = os.path.join(home.name, 'Documents', 'Openroast', 'Recipes',
+                                 'My Recipes', 'Kenya.json')
+
+    def new(self, creator):
+        editor = RecipeEditor()
+        editor.recipeName.setText('Kenya')
+        editor.recipeCreator.setText(creator)
+        return editor
+
+    def creator(self):
+        with open(self.path) as f:
+            return json.load(f)['creator']
+
+    def test_recipe_needs_a_name(self):
+        for name in ('', '  ', '...', '咖啡'):
+            editor = RecipeEditor()
+            editor.recipeName.setText(name)
+            with mock.patch.object(QtWidgets.QMessageBox, 'warning') as warn:
+                editor.save_recipe()
+            warn.assert_called_once()
+        self.assertFalse(os.path.exists(os.path.dirname(self.path)))
+
+    def test_last_step_cannot_be_deleted(self):
+        editor = RecipeEditor()
+        with mock.patch.object(QtWidgets.QMessageBox, 'exec') as shown:
+            editor.delete_recipe_step(0)
+        shown.assert_called_once()
+        self.assertEqual(editor.recipeSteps.rowCount(), 1)
+
+    def test_new_recipe_asks_before_replacing(self):
+        buttons = QtWidgets.QMessageBox.StandardButton
+        with mock.patch.object(QtWidgets.QMessageBox, 'question') as ask:
+            first = self.new('first')
+            first.save_recipe()
+            first.save_recipe()             # its own file
+            ask.assert_not_called()
+            ask.return_value = buttons.No
+            self.new('second').save_recipe()
+            self.assertEqual(self.creator(), 'first')
+            ask.return_value = buttons.Yes
+            self.new('second').save_recipe()
+            self.assertEqual(self.creator(), 'second')
+            self.assertEqual(ask.call_count, 2)
+            RecipeEditor(recipeLocation=self.path).save_recipe()
+            self.assertEqual(ask.call_count, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

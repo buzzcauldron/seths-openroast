@@ -4,8 +4,12 @@
 import json
 import logging
 import openroast
-from multiprocessing import sharedctypes, Array
+from multiprocessing import sharedctypes, Array, RLock
 import ctypes
+
+
+# How long the COOL button cools, as in the first versions of Openroast.
+COOL_SECONDS = 180
 
 
 class RecipeError(ValueError):
@@ -51,6 +55,10 @@ class Recipe(object):
         # resorting to allocating a fixed-size, large buffer to store a JSON
         # string.  This Array needs to live for the lifetime of the object.
         self.recipe_str = Array(ctypes.c_char, max_recipe_size_bytes)
+
+        # Held while the step changes: the section timer and the buttons act
+        # from different threads.
+        self._step_lock = RLock()
 
         # Tells if a recipe has been loaded
         self.recipeLoaded = sharedctypes.Value('i', 0)  # boolean
@@ -173,15 +181,31 @@ class Recipe(object):
         # this gets called from freshroastsr700's timer process, which
         # is spawned using multiprocessing.  Therefore, all things
         # accessed in this function must be process-safe!
-        try:
-            self._move_to_next_section()
-        except Exception:
-            # Without this the thread calling us would die, and the roaster
-            # would go on heating with nothing left to end the roast.
-            logging.exception('The next recipe step failed, cooling instead')
-            self.recipeLoaded.value = 0
+        with self._step_lock:
+            try:
+                self._move_to_next_section()
+            except Exception:
+                # Without this the thread calling us would die, and the roaster
+                # would go on heating with nothing left to end the roast.
+                logging.exception(
+                    'The next recipe step failed, cooling instead')
+                self.recipeLoaded.value = 0
+                self.roaster.cool()
+                self.roaster.time_remaining = COOL_SECONDS
+
+    def cool_beans(self):
+        """End the roast early and cool.
+
+        Going to the last step makes the roaster idle when the time is up.
+        Otherwise the recipe would carry on and heat the beans again.
+        """
+        with self._step_lock:
+            if self.check_recipe_loaded():
+                self.currentRecipeStep.value = self.get_num_recipe_sections() - 1
+            self.roaster.time_remaining = COOL_SECONDS
             self.roaster.cool()
-            self.roaster.time_remaining = 180
+            self.roaster.target_temp = 150
+            self.roaster.fan_speed = 9
 
     def _move_to_next_section(self):
         if self.check_recipe_loaded():

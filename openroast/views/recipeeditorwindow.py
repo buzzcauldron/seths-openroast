@@ -19,7 +19,7 @@ class RecipeEditor(QtWidgets.QDialog):
         super(RecipeEditor, self).__init__()
 
         # Define main window for the application.
-        self.setWindowTitle('Openroast')
+        self.setWindowTitle("Seth's Openroast")
         self.setMinimumSize(800, 600)
         self.setContextMenuPolicy(QtCore.Qt.NoContextMenu)
 
@@ -390,8 +390,7 @@ class RecipeEditor(QtWidgets.QDialog):
         # Alert user if they try to delete all the steps
         if len(newSteps) < 1:
             alert = QtWidgets.QMessageBox()
-            alert.setWindowTitle('openroast')
-            alert.setStyleSheet(self.style)
+            alert.setWindowTitle("Seth's Openroast")
             alert.setText("You must have atleast one step!")
             alert.exec()
 
@@ -409,8 +408,14 @@ class RecipeEditor(QtWidgets.QDialog):
         if "file" in self.recipe:
             filePath = self.recipe["file"]
         else:
+            if not tools.format_filename(self.recipeName.text()).strip('._'):
+                # It would become a hidden file.
+                QtWidgets.QMessageBox.warning(self, 'Recipe not saved',
+                    'Give the recipe a name with letters or digits first.')
+                return
             filePath = os.path.expanduser('~/Documents/Openroast/Recipes/My Recipes/') + tools.format_filename(self.recipeName.text()) + ".json"
-            # TODO: Account for existing file with same name
+            if os.path.exists(filePath) and not self.confirm_overwrite(filePath):
+                return
 
         # Create Dictionary with all the new recipe information
         self.newRecipe = {}
@@ -444,3 +449,14 @@ class RecipeEditor(QtWidgets.QDialog):
         file = open(filePath, 'w')
         file.write(jsonObject)
         file.close()
+        # Saving again updates this file, without asking.
+        self.recipe["file"] = filePath
+
+    def confirm_overwrite(self, filePath):
+        """Ask before a new recipe replaces another one."""
+        buttons = QtWidgets.QMessageBox.StandardButton
+        return QtWidgets.QMessageBox.question(
+            self, 'Replace recipe?',
+            'There already is a recipe called %s. Replace it?' %
+            os.path.basename(filePath),
+            buttons.Yes | buttons.No, buttons.No) == buttons.Yes

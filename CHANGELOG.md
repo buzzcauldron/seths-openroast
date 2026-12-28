@@ -2,6 +2,55 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Safety
+- COOL ends the recipe and cools for three minutes, as in the first versions of
+  Openroast. The recipe used to carry on, and its next step heated again.
+- SR700: closing Openroast during a roast puts the roaster into cooling. It was
+  left in the state it was in.
+- SR700: a connection that can no longer be read ends the roast. Openroast used
+  to go on heating by the last temperature it had read. It says so, connects
+  again by itself, and then cools the roaster.
+- SR700: the roast stops and cools if there is no usable temperature for 10
+  seconds, if it reads 150 or less after two minutes of strong heat, or if it
+  gets hotter far above the target with the heat off.
+- SR700: one impossible temperature no longer stops the heat and the fan in the
+  middle of a roast.
+
+### Added
+- Buttons to mark charge, dry end, first crack and second crack on the graph.
+  The end of the heat is marked by itself.
+- Time and share of the drying, browning and development phases.
+- Reference roast: an earlier roast shown behind the current one, aligned at the
+  charge.
+- 3D button on the graph: the current roast turning in front of earlier ones.
+- Target temperature on the graph, and a readout under the mouse.
+- Roasts of a minute or more are saved in `Documents/Openroast/Roasts`, those with
+  the simulated roaster in `Simulated Roasts`.
+- "SR700: cool between heat pulses" in the Roaster menu, for SR700s that ignore
+  heat off and overheat (Roastero/Openroast issue 73). Off by default, and not
+  yet tested on a real roaster.
+
+### Changed
+- The title is Seth's Openroast.
+- New black and white look with a pixel font.
+- Temperature and rate of rise have a panel each.
+- The graph CSV file has two more columns: `Target,Event`.
+- The SR700 driver, `freshroastsr700` 0.2.4, is now part of Openroast as
+  `openroast/sr700.py` (MIT license) and no longer a dependency.
+
+### Fixed
+- The roast tab stopped updating during a step of zero seconds.
+- Sections longer than 15 minutes were cut to 15 minutes.
+- Refreshing the roast tab no longer writes times, temperatures and fan speeds
+  back to the roaster, which could undo a step change.
+- Section labels showed 1:05 as 1:5.
+- Deleting the only step of a recipe shows its message, it used to fail.
+- The graph's time labels and legend fit in a small window.
+- A recipe without a name can no longer be saved, it became a hidden file.
+- Saving a new recipe asks before it replaces another one with the same name.
+
 ## [2.1.0-beta.3] - 2026-12-26
 
 Fixes from testing with awkward roast curves, failing sensors and bad recipes.

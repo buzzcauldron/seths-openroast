@@ -26,38 +26,9 @@ class OpenroastApp(object):
         # app
         self.app = QtWidgets.QApplication(sys.argv)
         # fonts
-        # QtGui.QFontDatabase.addApplicationFont(
-        #     "static/fonts/asap/asap-regular.ttf")
-        qba = QtCore.QByteArray(
-            utils.get_resource_string(
-                "static/fonts/asap/asap-regular.ttf"
-                )
-            )
-        QtGui.QFontDatabase.addApplicationFontFromData(qba)
-        # QtGui.QFontDatabase.addApplicationFont(
-        #     "static/fonts/asap/asap-bold.ttf")
-        qba = QtCore.QByteArray(
-            utils.get_resource_string(
-                "static/fonts/asap/asap-bold.ttf"
-                )
-            )
-        QtGui.QFontDatabase.addApplicationFontFromData(qba)
-        # QtGui.QFontDatabase.addApplicationFont(
-        #     "static/fonts/asap/asap-bold-italic.ttf")
-        qba = QtCore.QByteArray(
-            utils.get_resource_string(
-                "static/fonts/asap/asap-bold-italic.ttf"
-                )
-            )
-        QtGui.QFontDatabase.addApplicationFontFromData(qba)
-        # QtGui.QFontDatabase.addApplicationFont(
-        #     "static/fonts/asap/asap-italic.ttf")
-        qba = QtCore.QByteArray(
-            utils.get_resource_string(
-                "static/fonts/asap/asap-italic.ttf"
-                )
-            )
-        QtGui.QFontDatabase.addApplicationFontFromData(qba)
+        for name in utils.PIXEL_FONTS:
+            QtGui.QFontDatabase.addApplicationFontFromData(
+                QtCore.QByteArray(utils.get_resource_string(name)))
         # styles
         style = utils.get_resource_string(
             "static/mainStyle.css"

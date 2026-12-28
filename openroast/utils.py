@@ -1,6 +1,9 @@
 import os
 import sys
 
+PIXEL_FONTS = ('static/fonts/pixel/VT323-Regular.ttf',)
+
+
 def get_resource_filename(resname):
     """Get the absolute path to the named resource file.
 

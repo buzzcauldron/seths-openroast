@@ -3,14 +3,27 @@
 
 import os
 import time
-import math
 import datetime
+from contextlib import contextmanager
 from multiprocessing import sharedctypes
 
 from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 
+from openroast import analysis
 from openroast.views import customqtwidgets
+
+
+@contextmanager
+def signals_blocked(*widgets):
+    """Show values without the widgets reporting them as user input."""
+    previous = [w.blockSignals(True) for w in widgets]
+    try:
+        yield
+    finally:
+        for widget, state in zip(widgets, previous):
+            widget.blockSignals(state)
+
 
 class RoastTab(QtWidgets.QWidget):
     def __init__(self, roaster, recipes):
@@ -23,6 +36,7 @@ class RoastTab(QtWidgets.QWidget):
         # Use a blinker for connect_state == CS_CONNECTING...
         self._connecting_blinker = True
         self._shown_fault = None
+        self._last_state = None
         self.CONNECT_TXT_PLEASE_CONNECT = "Please connect your roaster."
         self.CONNECT_TXT_CONNECTING = "Found roaster, connecting. This could take >20 seconds "
 
@@ -87,7 +101,28 @@ class RoastTab(QtWidgets.QWidget):
             return False
 
     def graph_get_data(self):
-        self.graphWidget.append_x(self.roaster.current_temp)
+        # The target means nothing while cooling.
+        roasting = self.roaster.get_roaster_state() == 'roasting'
+        self.graphWidget.append_x(
+            self.roaster.current_temp,
+            self.roaster.target_temp if roasting else float('nan'))
+
+    def follow_roast_state(self):
+        """Mark the end of the heat, and save the roast when it is over."""
+        state, before = self.roaster.get_roaster_state(), self._last_state
+        self._last_state = state
+        if state == before:
+            return
+        events = self.graphWidget.events
+        if before == 'roasting' and 'DROP' not in events:
+            self.graphWidget.mark('DROP')
+        elif state == 'roasting' and 'DROP' in events:
+            self.graphWidget.mark('DROP')       # it went on after all
+        if state not in ('roasting', 'cooling'):
+            self.graphWidget.autosave()
+
+    def mark_event(self, name):
+        self.eventButtons[name].setChecked(self.graphWidget.mark(name))
 
     def save_roast_graph(self):
         self.graphWidget.save_roast_graph()
@@ -96,6 +131,8 @@ class RoastTab(QtWidgets.QWidget):
         self.graphWidget.save_roast_graph_csv()
 
     def update_data(self):
+        self.follow_roast_state()
+
         # Update temperature widgets.
         self.currentTempLabel.setText(str(self.roaster.current_temp))
 
@@ -105,12 +142,14 @@ class RoastTab(QtWidgets.QWidget):
 
         # Update current section progress bar.
         if(self.recipes.check_recipe_loaded()):
-            value = (
-                self.recipes.get_current_section_time() -
-                self.roaster.time_remaining
-                )
-            value = value / self.recipes.get_current_section_time()
-            value = round(value * 100)
+            section_time = self.recipes.get_current_section_time()
+            # A step may last 0 seconds, and the time left can be changed to
+            # more than the step has.
+            value = 100
+            if section_time > 0:
+                value = round(100 * (section_time -
+                                     self.roaster.time_remaining) / section_time)
+                value = min(100, max(0, value))
 
             self.sectionBars[self.recipes.get_current_step_number()].setValue(value)
 
@@ -168,6 +207,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create button panel.
         buttonPanel = self.create_button_panel()
         rightPane.addLayout(buttonPanel)
+        rightPane.addLayout(self.create_event_panel())
 
         # Add a bottom spacer to keep sizing.
         spacer = QtWidgets.QWidget()
@@ -238,14 +278,8 @@ class RoastTab(QtWidgets.QWidget):
         self.layout.addLayout(self.progressBar, 1, 0, 1, 2, QtCore.Qt.AlignCenter)
 
     def calc_display_time(self, time):
-        time = time / 60
-        minutes = math.floor((time))
-        seconds = int((time - math.floor(time)) * 60)
-
-        if(seconds == 0):
-            seconds = '00'
-
-        return(minutes, seconds)
+        minutes, seconds = divmod(time, 60)
+        return (minutes, '%02d' % seconds)
 
     def create_gauge_window(self):
         guageWindow = QtWidgets.QGridLayout()
@@ -278,20 +312,41 @@ class RoastTab(QtWidgets.QWidget):
 
         # Create start roast button.
         self.startButton = QtWidgets.QPushButton("ROAST")
+        self.startButton.setObjectName("roastButton")
         self.startButton.clicked.connect(self.roaster.roast)
         buttonPanel.addWidget(self.startButton, 0, 0)
 
         # Create cool button.
         self.coolButton = QtWidgets.QPushButton("COOL")
-        self.coolButton.clicked.connect(self.roaster.cool)
+        self.coolButton.clicked.connect(self.cool_beans)
         buttonPanel.addWidget(self.coolButton, 0, 1)
 
         # Create stop roast button.
         self.stopButton = QtWidgets.QPushButton("STOP")
+        self.stopButton.setObjectName("stopButton")
         self.stopButton.clicked.connect(self.roaster.idle)
         buttonPanel.addWidget(self.stopButton, 0, 2)
 
         return buttonPanel
+
+    def create_event_panel(self):
+        """Buttons to mark what happens to the beans."""
+        eventPanel = QtWidgets.QHBoxLayout()
+        eventPanel.setSpacing(0)
+        self.eventButtons = {}
+        for name in analysis.EVENTS:
+            if name == 'DROP':
+                continue            # marked automatically
+            button = QtWidgets.QPushButton(name)
+            button.setObjectName("eventButton")
+            button.setCheckable(True)
+            button.setToolTip('Mark this moment on the graph. Press again to '
+                              'remove the mark.')
+            button.clicked.connect(
+                lambda _checked, name=name: self.mark_event(name))
+            self.eventButtons[name] = button
+            eventPanel.addWidget(button)
+        return eventPanel
 
     def create_slider_panel(self):
         sliderPanel = QtWidgets.QGridLayout()
@@ -375,9 +430,11 @@ class RoastTab(QtWidgets.QWidget):
         return infoBox
 
     def update_target_temp(self):
-        self.targetTempLabel.setText(str(self.roaster.target_temp))
-        self.tempSlider.setValue(self.roaster.target_temp)
-        self.tempSpinBox.setValue(self.roaster.target_temp)
+        target_temp = self.roaster.target_temp
+        self.targetTempLabel.setText(str(target_temp))
+        with signals_blocked(self.tempSlider, self.tempSpinBox):
+            self.tempSlider.setValue(target_temp)
+            self.tempSpinBox.setValue(target_temp)
 
     def update_target_temp_spin_box(self):
         self.targetTempLabel.setText(str(self.tempSpinBox.value()))
@@ -390,8 +447,10 @@ class RoastTab(QtWidgets.QWidget):
         self.roaster.target_temp = self.tempSlider.value()
 
     def update_fan_info(self):
-        self.fanSlider.setValue(self.roaster.fan_speed)
-        self.fanSpeedSpinBox.setValue(self.roaster.fan_speed)
+        fan_speed = self.roaster.fan_speed
+        with signals_blocked(self.fanSlider, self.fanSpeedSpinBox):
+            self.fanSlider.setValue(fan_speed)
+            self.fanSpeedSpinBox.setValue(fan_speed)
 
     def update_fan_speed_slider(self):
         self.fanSpeedSpinBox.setValue(self.fanSlider.value())
@@ -407,19 +466,24 @@ class RoastTab(QtWidgets.QWidget):
         self.roaster.time_remaining = self.sectTimeSlider.value()
 
     def update_section_time(self):
-        self.sectTimeSlider.setValue(self.roaster.time_remaining)
-
-        self.sectTimeSpinBox.setTime(QtCore.QTime.fromString(str(time.strftime("%H:%M:%S",
-            time.gmtime(self.roaster.time_remaining)))))
+        # Display only. Writing the time back would cut it to the range of the
+        # slider, and could undo a step change made by the section timer.
+        remaining = self.roaster.time_remaining
+        with signals_blocked(self.sectTimeSlider, self.sectTimeSpinBox):
+            self.sectTimeSlider.setValue(remaining)
+            self.sectTimeSpinBox.setTime(
+                QtCore.QTime(0, 0, 0).addSecs(remaining))
 
         self.sectionTimeLabel.setText(str(time.strftime("%M:%S",
-            time.gmtime(self.roaster.time_remaining))))
+            time.gmtime(remaining))))
 
     def update_sect_time_spin_box(self):
         self.sectionTimeLabel.setText(str(time.strftime("%M:%S",
             time.gmtime(QtCore.QTime(0, 0, 0).secsTo(self.sectTimeSpinBox.time())))))
 
-        self.sectTimeSlider.setValue(QtCore.QTime(0, 0, 0).secsTo(self.sectTimeSpinBox.time()))
+        # The slider ends at 15 minutes, a longer time can only be typed.
+        with signals_blocked(self.sectTimeSlider):
+            self.sectTimeSlider.setValue(QtCore.QTime(0, 0, 0).secsTo(self.sectTimeSpinBox.time()))
 
         self.roaster.time_remaining = QtCore.QTime(0, 0, 0).secsTo(self.sectTimeSpinBox.time())
 
@@ -477,6 +541,8 @@ class RoastTab(QtWidgets.QWidget):
 
         # Clear roast graph.
         self.graphWidget.clear_graph()
+        for button in self.eventButtons.values():
+            button.setChecked(False)
 
     def load_recipe_into_roast_tab(self):
         self.recipes.load_current_section()
@@ -484,6 +550,10 @@ class RoastTab(QtWidgets.QWidget):
         self.update_section_time()
         self.update_target_temp()
         self.update_fan_info()
+
+    def cool_beans(self):
+        self.recipes.cool_beans()
+        self.update_controllers()
 
     def next_section(self):
         self.recipes.move_to_next_section()

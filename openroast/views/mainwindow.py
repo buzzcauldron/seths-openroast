@@ -23,7 +23,7 @@ class MainWindow(QtWidgets.QMainWindow):
         super(MainWindow, self).__init__()
 
         # Define main window for the application.
-        self.setWindowTitle('Openroast v%s' % __version__)
+        self.setWindowTitle("Seth's Openroast v%s" % __version__)
         self.setMinimumSize(800, 600)
         self.setContextMenuPolicy(QtCore.Qt.NoContextMenu)
 
@@ -75,6 +75,14 @@ class MainWindow(QtWidgets.QMainWindow):
             statusTip="Save the roast graph as a csv",
             triggered=self.roast.save_roast_graph_csv)
 
+        self.openReferenceAct = QAction("&Open Reference Roast", self,
+            shortcut=QtGui.QKeySequence("Ctrl+O"),
+            statusTip="Show an earlier roast behind this one",
+            triggered=self.roast.graphWidget.open_reference)
+
+        self.clearReferenceAct = QAction("Remove Reference Roast", self,
+            triggered=self.roast.graphWidget.clear_reference)
+
         self.openAboutWindow = QAction("&About", self,
             statusTip="About openroast",
             triggered=self.open_about_window)
@@ -89,6 +97,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.fileMenu.addSeparator()
         self.fileMenu.addAction(self.importRecipeAct)
         self.fileMenu.addAction(self.exportRecipeAct)
+        self.fileMenu.addSeparator()
+        self.fileMenu.addAction(self.openReferenceAct)
+        self.fileMenu.addAction(self.clearReferenceAct)
         self.fileMenu.addSeparator()
         self.fileMenu.addAction(self.saveRoastGraphAct)
         self.fileMenu.addAction(self.saveRoastGraphCSVAct)
@@ -110,6 +121,16 @@ class MainWindow(QtWidgets.QMainWindow):
             # The environment decides, so a choice here would do nothing.
             self.roasterGroup.setEnabled(False)
 
+        self.roasterMenu.addSeparator()
+        self.coolPulsesAct = QAction("SR700: cool between heat pulses", self)
+        self.coolPulsesAct.setCheckable(True)
+        self.coolPulsesAct.setChecked(roasters.sr700_cool_pulses())
+        self.coolPulsesAct.setStatusTip(
+            "For SR700s that keep heating when the heat is off")
+        self.coolPulsesAct.setEnabled(hasattr(self.roaster, 'cool_pulses'))
+        self.coolPulsesAct.toggled.connect(self.set_cool_pulses)
+        self.roasterMenu.addAction(self.coolPulsesAct)
+
         # Create help menu.
         self.helpMenu = menubar.addMenu("&Help")
         self.helpMenu.addAction(self.openAboutWindow)
@@ -121,7 +142,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mainToolBar.setFloatable(False)
 
         # Add logo.
-        self.logo = QtWidgets.QLabel("openroast")
+        self.logo = QtWidgets.QLabel("Seth's Openroast")
         self.logo.setObjectName("logo")
         self.mainToolBar.addWidget(self.logo)
 
@@ -219,9 +240,15 @@ class MainWindow(QtWidgets.QMainWindow):
         QtWidgets.QMessageBox.information(self, "Roaster changed",
             "Restart Openroast to use the " + action.text() + ".")
 
+    def set_cool_pulses(self, on):
+        """Takes effect at once, also during a roast."""
+        self.roaster.cool_pulses = on
+        roasters.save_sr700_cool_pulses(on)
+
     def open_about_window(self):
         self.aboutWindow = aboutwindow.About()
         self.aboutWindow.exec()
 
     def closeEvent(self, event):
+        self.roast.graphWidget.autosave()
         self.roaster.disconnect()

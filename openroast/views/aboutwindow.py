@@ -15,7 +15,7 @@ class About(QtWidgets.QDialog):
         super(About, self).__init__()
 
         # Define main window for the application.
-        self.setWindowTitle('About Openroast')
+        self.setWindowTitle("About Seth's Openroast")
         self.setMinimumSize(600, 400)
         self.setContextMenuPolicy(QtCore.Qt.NoContextMenu)
 
@@ -27,7 +27,7 @@ class About(QtWidgets.QDialog):
         self.layout = QtWidgets.QGridLayout(self)
 
         # openroast Label
-        self.openroastLabel = QtWidgets.QLabel("openroast")
+        self.openroastLabel = QtWidgets.QLabel("Seth's Openroast")
         self.openroastLabel.setAlignment(QtCore.Qt.AlignCenter)
         self.openroastLabel.setObjectName("logo")
 

@@ -13,7 +13,9 @@ updated for current systems. See the [changelog](CHANGELOG.md) for what changed.
 - Holds a target temperature instead of just low, medium or high heat
 - Create, edit, import and export multi-step recipes
 - Live graph of temperature and rate of rise (RoR)
-- Save the graph as an image or CSV
+- Mark first crack and other events, see phase times and percentages
+- Compare with an earlier roast
+- Every roast is saved, and the graph can be saved as an image or CSV
 - Simulated roaster, so you can try it without hardware
 
 ## Supported roasters
@@ -117,9 +119,15 @@ For Docker, `OPENROAST_PORT` (default `6080`) and `SCREEN_SIZE` (default
 venv/bin/python -m unittest discover tests
 ```
 
-The tests run the SR900 driver against a simulated roaster, and try awkward roast
-curves, failing sensors and bad recipes. Versions follow
+The tests run the SR900 driver against a simulated roaster and the SR700 driver
+against a fake serial port, and try awkward roast curves, failing sensors and bad recipes. Versions follow
 [Semantic Versioning](https://semver.org/).
+
+## First roast with an SR700
+
+Run it without beans first, at a low target such as 250 °F. Some SR700s ignore
+"heat off" and climb far above the target. If yours does, turn on **Roaster >
+SR700: cool between heat pulses** and try again without beans.
 
 ## Credits and license
 
@@ -127,6 +135,14 @@ Openroast was created by [Mark Spicer](https://markspicer.me) and
 [Caleb Coffie](https://CalebCoffie.com), with many
 [contributors](https://github.com/Roastero/Openroast/graphs/contributors). It is
 licensed under the [GPL v3](LICENSE).
+
+The font VT323 is under the SIL Open Font License, see
+`openroast/static/fonts/pixel`.
+
+The SR700 driver (`openroast/sr700.py`) is the
+[freshroastsr700](https://github.com/Roastero/freshroastsr700) package by Mark
+Spicer with changes, under the
+[MIT license](openroast/static/License/LICENSE.MIT).
 
 The SR900 driver and simulator (`openroast/sr900.py` and
 `openroast/sr900_sim.py`) are derived from

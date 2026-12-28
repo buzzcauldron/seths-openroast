@@ -5,6 +5,7 @@ The ideas here (spike-rejecting live smoothing and a rate-of-rise curve)
 are modelled on what the Artisan roaster scope does, but this is an
 independent implementation, not copied Artisan code.
 """
+import csv
 from collections import deque
 
 
@@ -74,11 +75,48 @@ class RorTracker(object):
         return sum(self._recent) / len(self._recent)
 
 
-def development_time_ratio(seconds, first_crack_s):
-    """Development time ratio: time after first crack / total time."""
-    if not seconds or first_crack_s is None or seconds[-1] <= 0:
-        return None
-    return max(seconds[-1] - first_crack_s, 0) / float(seconds[-1])
+# What the user marks during a roast, in the order it happens. DROP is set when
+# the heat ends.
+EVENTS = ('CHARGE', 'DRY END', '1C START', '1C END', '2C START', 'DROP')
+
+
+def phases(events, now):
+    """Return [(name, seconds, percent)] for drying, browning, development.
+
+    events maps names to seconds. Phases whose limits are not marked, or are in
+    the wrong order, have None instead of numbers. Percentages are of the time
+    since the beans went in.
+    """
+    start, end = events.get('CHARGE', 0), events.get('DROP', now)
+    dry, crack = events.get('DRY END'), events.get('1C START')
+    total = end - start
+    result = []
+    for name, a, b in (('DRY', start, dry), ('BROWN', dry, crack),
+                       ('DEV', crack, end)):
+        if a is None or b is None or not start <= a <= b <= end or total <= 0:
+            result.append((name, None, None))
+        else:
+            result.append((name, b - a, 100.0 * (b - a) / total))
+    return result
+
+
+def read_log(lines):
+    """Read a roast saved as CSV: (seconds, temperatures, events).
+
+    Files from before 2.1.0, without the later columns, work too.
+    """
+    seconds, temps, events = [], [], {}
+    for row in csv.DictReader(lines):
+        sec = float(row['Seconds'])
+        temp = row.get('Smoothed') or row['Temperature']
+        seconds.append(sec)
+        temps.append(float(temp))
+        for name in (row.get('Event') or '').split('+'):
+            if name in EVENTS:
+                events[name] = sec
+    if len(seconds) < 2:
+        raise ValueError('There is no roast in this file.')
+    return seconds, temps, events
 
 
 if __name__ == '__main__':
@@ -89,5 +127,5 @@ if __name__ == '__main__':
     t = list(range(0, 61))
     tr = RorTracker(30)
     assert abs([tr.add(x, 300 + x) for x in t][-1] - 60.0) < 1e-9
-    assert development_time_ratio([0, 600], 480) == 0.2
+    assert phases({'1C START': 480}, 600)[2] == ('DEV', 120, 20.0)
     print('analysis self-test ok')
