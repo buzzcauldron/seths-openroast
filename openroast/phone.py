@@ -15,6 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from openroast import utils
+from openroast.qt import Signal
 from openroast.qt import QtCore
 
 PORT = 8700
@@ -110,7 +111,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Phone(QtCore.QObject):
-    coolPressed = QtCore.pyqtSignal()       # reaches the window's own thread
+    coolPressed = Signal()       # reaches the window's own thread
 
     def __init__(self, parent=None):
         super(Phone, self).__init__(parent)

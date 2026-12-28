@@ -9,6 +9,7 @@ import segno
 
 from openroast import alarms, phone, roasters, store, suggest, tuning
 from openroast.qt import QtCore, QtGui, QtWidgets
+from openroast.qt import Signal
 from openroast.views.customqtwidgets import ComboBoxNoWheel, clock
 
 
@@ -446,8 +447,8 @@ class PhoneDialog(Dialog):
 
 
 class Tuning(QtCore.QThread):
-    progress = QtCore.pyqtSignal(int)
-    result = QtCore.pyqtSignal(object)
+    progress = Signal(int)
+    result = Signal(object)
 
     def __init__(self, parent, *task):
         super(Tuning, self).__init__(parent)

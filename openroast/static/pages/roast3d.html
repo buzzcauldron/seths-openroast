@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#fff;--soft:#b4b4b4;--line:#3a3a3a;--hot:#e8b08a}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:#000;color:var(--ink);font:300 16px/1.55 Inconsolata,ui-monospace,Menlo,"Roboto Mono",monospace;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:clamp(18px,3vw,40px) max(16px,4vw)}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.05;font-weight:300}
+h2{font-size:24px;line-height:1.2;font-weight:300;margin-bottom:10px}
+p{max-width:66ch;color:var(--soft)}header p{margin-top:8px}
+.top{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:end;justify-content:space-between}
+.pick{display:flex}.pick button+button{border-left:0}
+button{font:inherit;color:var(--ink);background:#000;border:1px solid #fff;min-height:44px;padding:0 18px;cursor:pointer;border-radius:0}
+button[aria-pressed=true]{background:#fff;color:#000}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+.screen{border:1px solid var(--line);margin-top:20px;padding:12px;position:relative}
+.screen:before,.screen:after{content:"";position:absolute;width:18px;height:18px;border:2px solid #fff}
+.screen:before{left:-1px;top:-1px;border-right:0;border-bottom:0}.screen:after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nums b{display:block;font-weight:300;font-size:clamp(24px,4.4vw,44px);line-height:1.1;font-variant-numeric:tabular-nums}
+.nums span{color:var(--soft);font-size:14px}.nums .o{color:var(--hot)}
+svg{display:block;width:100%;height:clamp(420px,64vh,640px);margin-top:12px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.views{display:flex;margin-top:16px}.views button+button{border-left:0}#more{font-size:14px;margin-top:8px;max-width:none;min-height:1.6em;font-variant-numeric:tabular-nums}
+svg text{fill:var(--soft);font-size:13px}svg .w{fill:#fff}svg .h{fill:var(--hot)}
+.go{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;margin-top:8px}
+input{width:100%;height:44px;accent-color:#fff}
+#say{min-height:3.1em;margin-top:10px;color:#fff}
+.sim{font-size:14px;margin-top:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:40px;margin-top:56px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-top:14px}.bar i{grid-column:1/-1;height:14px;background:#fff}.bar.n i{background:var(--hot)}
+a{color:#fff}ul{padding-left:1.1em;color:var(--soft);max-width:66ch}li+li{margin-top:6px}
+@media(max-width:560px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pick[hidden],.bar2[hidden]{display:none}.pick{flex-wrap:wrap;gap:8px}.pick button+button{border-left:1px solid #fff}#with{font:inherit;color:#fff;background:#000;border:1px solid #fff;min-height:44px;padding:0 10px;border-radius:0}svg{height:clamp(440px,68vh,720px);cursor:grab}label{color:var(--soft)}.bar2{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}</style></head><body><main>
+<header><h1>__TITLE__</h1><p>Drag to turn, double-click to reset.</p></header>
+<div class="pick" id="pick" role="group" aria-label="Which roast" style="margin-top:20px"></div>
+<section class="screen" aria-label="Roast in 3D">
+<div class="nums"><div><b id="time"></b><span>Time</span></div><div><b id="temp"></b><span>Sensor, °F, smoothed</span></div><div><b id="ror"></b><span>Rate of rise, °F a minute</span></div><div><b id="crack"></b><span>First crack, 20 s average</span></div></div>
+<svg id="plot" role="img" tabindex="0" aria-label="Time, temperature and rate of rise as a path in space. Arrow keys turn it."></svg>
+<div class="go"><button id="play">Play</button><input id="seek" type="range" min="10" step="2" aria-label="Time in the roast"></div>
+<div class="bar2"><label for="with">Compare with</label><select id="with"></select></div>
+<p id="say"></p></section>
+<p class="sim">White is the chosen roast, grey the other roasts, orange the one to compare, dashed the recipe. The recipe is smoothed too, and has its own rate of rise. The faint line on the floor shows the rate of rise over time. The sensor of the roaster swings by about 10°F, so the lines are smoothed. It is not a bean probe.</p>
+</main><script>
+{
+const R=__DATA__,$=i=>document.getElementById(i),clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const mean=(a,i,w)=>{const p=Math.max(0,i-w),q=Math.min(a.length-1,i+w);let s=0;for(let k=p;k<=q;k++)s+=a[k];return s/(q-p+1)};
+const even=(a,w)=>a.map((_,i)=>mean(a,i,Math.min(w,i,a.length-1-i))),calm=(a,w)=>even(even(a,w),w);
+for(const d of R){const h=calm(d.t.slice(0,d.drop),16);d.line=[...h,...calm(d.t.slice(d.drop),3)];
+ const r=h.map((_,i)=>{const p=Math.max(0,i-22),q=Math.min(h.length-1,i+22);return (h[q]-h[p])/(q-p)*60});d.rate=calm(r,14);
+ const gl=calm(d.g,18);d.plan=gl.map((v,i)=>{const p=Math.max(0,i-22),q=Math.min(gl.length-1,i+22);return (gl[q]-gl[p])/(q-p)*60});d.plan=calm(d.plan,14).map((r,i)=>[i,gl[i],r]).filter((_,i)=>i%3===0);
+ d.crack=d.ev['1C START'];d.avg=d.crack?Math.round(mean(d.t,d.crack,10)):0}
+const END=Math.ceil(Math.max(...R.map(d=>d.line.length))/120)*120,W2=.45;
+let me=R.length-1,other=-1,t=0,yaw=-24,pitch=15,timer=0;
+const line=(p,c,w=1,x='')=>p.length?`<path d="${p.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" ${x}/>`:'';
+const text=(x,y,s,m='')=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${m}>${s}</text>`;
+const way=(d,n)=>{const o=[];for(let i=0;i<Math.min(n,d.line.length);i+=3)o.push([i,d.line[i],i<d.drop?d.rate[i]:0]);return o};
+function draw(){
+ const d=R[me],s=$('plot'),W=s.clientWidth,H=s.clientHeight,ya=yaw*Math.PI/180,pi=pitch*Math.PI/180,cy=Math.cos(ya),sy=Math.sin(ya),cp=Math.cos(pi),sp=Math.sin(pi),size=Math.min(W*1.5,H*2.5);
+ const P=(x,v,z)=>{v-=.42;const a=x*cy+z*sy,w=z*cy-x*sy,k=size/(4-(v*sp+w*cp));return [W/2+a*k,H/2-(v*cp-w*sp)*k]};
+ const X=v=>v/END*2-1,Y=v=>1.05*(Math.max(150,v)-150)/400,Z=r=>2*W2*Math.min(1,Math.max(0,r/100))-W2,at=q=>P(X(q[0]),Y(q[1]),Z(q[2])),floor=q=>P(X(q[0]),0,Z(q[2]));
+ let o='';
+ for(let m=0;m<=END;m+=120){o+=line([P(X(m),0,-W2),P(X(m),0,W2)],'#3d3d3d');const q=P(X(m),0,W2+.12);o+=text(q[0]-12,q[1]+5,clock(m))}
+ for(let r=0;r<=100;r+=50){o+=line([P(-1,0,Z(r)),P(1,0,Z(r))],'#3d3d3d');const q=P(1.05,0,Z(r));o+=text(Math.min(q[0],W-32),q[1]+4,'+'+r)}
+ const [cx,cz]=[[-1,-W2],[-1,W2],[1,-W2],[1,W2]].sort((a,b)=>P(a[0],0,a[1])[0]-P(b[0],0,b[1])[0])[0];
+ o+=line([P(cx,0,cz),P(cx,1.05,cz)],'#666');
+ for(let v=250;v<=550;v+=100){const q=P(cx,Y(v),cz);o+=line([q,[q[0]+6,q[1]]],'#666')+text(q[0]+9,q[1]+4,v+'°')}
+ o+=line(d.plan.map(at),'#aaa',1.3,'stroke-dasharray="5 4"');
+ R.forEach((c,i)=>{if(i!==me&&i!==other)o+=line(way(c,9999).map(at),'#6a6a6a',1.2)});
+ if(other>=0){const c=R[other],w=way(c,9999);o+=line(w.map(at),'#e8b08a',1.8);if(c.crack){const a=at([c.crack,c.line[c.crack],c.rate[c.crack]]);o+=`<path d="M${a[0]} ${a[1]-5}l5 5-5 5-5-5z" fill="#000" stroke="#e8b08a"/>`}}
+ const w=way(d,t);o+=line(w.filter(q=>q[0]<d.drop).map(floor),'#5a5a5a',1.4)+line(w.map(at),'#fff',2.4);
+ for(const [n,k] of [['Charge','CHARGE'],['Dry end','DRY END'],['First crack','1C START'],['Drop','']]){const v=k?d.ev[k]:d.drop-1;if(v==null||v>t)continue;const q=[v,d.line[v],d.rate[Math.min(v,d.drop-1)]],a=at(q);o+=line([a,floor(q)],'#999',1,'stroke-dasharray="1 4"')+`<path d="M${a[0]} ${a[1]-6}l6 6-6 6-6-6z" fill="#000" stroke="#fff"/>`+(k?text(a[0]-9,a[1]-11,n,'class="w" text-anchor="end"'):text(a[0]+12,a[1]-9,n,'class="w"'))}
+ if(t<d.line.length-3&&w.length){const q=at(w[w.length-1]);o+=`<path d="M${q[0]-8} ${q[1]-8}h16v16h-16zM${q[0]} ${q[1]-14}v28M${q[0]-14} ${q[1]}h28" fill="none" stroke="#fff"/>`}
+ s.innerHTML=o+text(0,14,W<560?'Up: °F. Across: °F a minute.':'Along: time. Up: temperature, °F. Across: rate of rise, °F a minute.');
+ const i=Math.min(Math.round(t),d.line.length-1);$('time').textContent=clock(i);$('temp').textContent=Math.round(d.line[i]);$('ror').textContent=i<d.drop?(d.rate[i]<0?'−':'+')+Math.abs(Math.round(d.rate[i])):'cooling';$('crack').textContent=d.avg?d.avg+'°':'–';
+ const z=(d.ev.CHARGE??26);$('say').textContent=`${d.name}. `+(d.crack?`First crack at ${clock(d.crack)}, heat off at ${clock(d.drop)}: ${d.drop-d.crack} seconds later, ${Math.round((d.drop-d.crack)/(d.drop-z)*100)}% of the roast.`:`No first crack was marked. Heat off at ${clock(d.drop)}.`);$('seek').value=t;
+}
+function stop(){clearInterval(timer);timer=0;$('play').textContent='Play'}
+function choose(i){stop();me=i;if(other===i)other=-1;$('with').value=other;[...$('pick').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));$('seek').max=t=R[i].line.length;draw()}
+R.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.name;b.onclick=()=>choose(i);$('pick').append(b)});
+$('pick').hidden=document.querySelector('.bar2').hidden=R.length<2;
+[{name:'Nothing'},...R].forEach((d,i)=>$('with').add(new Option(d.name,i-1)));
+$('with').onchange=e=>{other=+e.target.value;draw()};
+$('seek').oninput=e=>{stop();t=+e.target.value;draw()};
+$('play').onclick=()=>{if(timer)return stop();const n=R[me].line.length;if(t>=n)t=10;$('play').textContent='Pause';timer=setInterval(()=>{t+=3;if(t>=n){t=n;stop()}draw()},60)};
+const s=$('plot');let from=null;s.style.touchAction='none';
+s.onpointerdown=e=>{from=[e.clientX,e.clientY];s.setPointerCapture(e.pointerId)};
+s.onpointermove=e=>{if(!from)return;yaw+=(e.clientX-from[0])*.5;pitch=Math.min(80,Math.max(5,pitch+(e.clientY-from[1])*.5));from=[e.clientX,e.clientY];draw()};
+s.onpointerup=s.onpointercancel=()=>{from=null};s.ondblclick=()=>{yaw=-24;pitch=15;draw()};
+s.onkeydown=e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key];if(k){e.preventDefault();yaw+=k[0];pitch=Math.min(80,Math.max(5,pitch+k[1]));draw()}};
+choose(R.length-1);new ResizeObserver(draw).observe(s);
+}
+</script></body></html>

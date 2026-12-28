@@ -18,7 +18,7 @@ import threading
 
 from serial.tools import list_ports
 
-from openroast.qt import QtCore, QtWidgets
+from openroast.qt import QtCore, QtWidgets, Signal
 
 VENDOR, PRODUCT = 0x1A86, 0x5523
 URL = ('https://raw.githubusercontent.com/WCHSoftGroup/ch34xser_macos/'
@@ -129,10 +129,8 @@ TEXTS = {
 
 class Helper(QtCore.QObject):
     """Looks while no roaster is connected, and offers each step once."""
-    found = QtCore.pyqtSignal(str) if hasattr(
-        QtCore, 'pyqtSignal') else QtCore.Signal(str)
-    failed = QtCore.pyqtSignal(str) if hasattr(
-        QtCore, 'pyqtSignal') else QtCore.Signal(str)
+    found = Signal(str)
+    failed = Signal(str)
 
     def __init__(self, window, connected):
         super(Helper, self).__init__(window)

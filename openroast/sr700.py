@@ -166,6 +166,15 @@ class PID(object):
 
 # reasons why the driver ended a roast
 FAULT_LOST, FAULT_NO_READING, FAULT_COLD, FAULT_HOT = 1, 2, 3, 4
+
+# A port that goes away while it is opened gives termios.error, which is no
+# OSError. It ended the process that connects.
+PORT_ERRORS = (OSError, ValueError)     # OSError includes SerialException
+try:
+    import termios
+    PORT_ERRORS += (termios.error,)
+except ImportError:
+    pass
 FAULT_TEXTS = {
     FAULT_LOST:
         'Lost the connection to your SR700 during a roast.\n\n'
@@ -717,7 +726,7 @@ class freshroastsr700(object):
                     exclusive=True)
                 connect_success = True
                 break
-            except serial.SerialException:
+            except PORT_ERRORS:
                 time.sleep(0.5)
         if not connect_success:
             # timeout on attempts

@@ -2,7 +2,31 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [2.1.0-beta.4] - Unreleased
+## [2.1.0-beta.5] - Unreleased
+
+### Safety
+- COOL works after STOP on the SR700. The roaster ignored it, and the beans stayed
+  hot.
+- macOS stays awake during a roast. Closing the lid can still end that.
+
+### Added
+- The bean of a roast is taken from the title of the recipe, the part before the
+  last comma. A bean typed in the notes stays.
+- 3D shows the last four roasts of the same recipe. After each roast a page with
+  them is saved in `Documents/Openroast/Roasts in 3D`, for any browser.
+
+### Fixed
+- SR700: a USB connection that drops while Openroast connects no longer keeps it from
+  connecting until a restart.
+- Openroast starts with PySide6 again (`OPENROAST_QT=pyside6`).
+
+### Changed
+- First crack for the suggestions is averaged over 20 seconds around the mark. The
+  sensor swings by about 10 degrees.
+
+## [2.1.0-beta.4] - 2026-12-28
+
+Built and used, but not published as a release.
 
 ### Safety
 - COOL ends the recipe and cools for three minutes, as in the first versions of
@@ -53,7 +77,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   plans the rest from the temperature you marked it at, cools, and saves what was
   roasted as a recipe. A first crack you already know can be typed in instead.
 - Suggestions allow for a first crack up to 500 °F on the roaster's own sensor. One
-  real SR700 had it at 481. The start of the recipe stays as it is.
+  real SR700 had it near 470. The start of the recipe stays as it is.
 - **Paste a Bean Page or Link** in that window reads the origin, process and
   recommended roast from the text of a seller's page that you copied, or just the
   name from its link. It fetches nothing.
@@ -83,8 +107,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   the simulated roaster in `Simulated Roasts`.
 - The boxes above the controls show the temperature the recipe ends at and the time
   of the drop. Both follow a marked first crack, more time and the sliders.
-- COOL works after STOP on the SR700. The roaster ignored it, and the beans stayed
-  hot.
 - **+0:30** makes the present step longer. In the first minute of cooling it, or
   ROAST, goes back to the last heat for 30 seconds. ROAST used to go on with a
   target of 150, without any heat. Not after a fault.

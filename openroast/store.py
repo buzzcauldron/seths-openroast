@@ -201,6 +201,11 @@ def learned(bean, new_control=None, roaster=None):
     return same or others
 
 
+def bean_in(title):
+    """The bean in the title of a recipe: 'Peru Chirinos, City+'."""
+    return str(title or '').rsplit(',', 1)[0].strip()
+
+
 def first_crack(roaster):
     """What the roaster's own sensor read at first crack: the middle of the
     latest roasts in which it was marked. None with fewer than two."""
@@ -211,10 +216,15 @@ def first_crack(roaster):
             continue
         try:
             with open(path, encoding='utf-8') as f:
-                for row in csv.DictReader(f):
-                    if '1C START' in (row.get('Event') or '').split('+'):
-                        found.append(float(row['Sensor']))
-        except (OSError, ValueError, KeyError, TypeError, csv.Error):
+                rows = list(csv.DictReader(f))
+            for i, row in enumerate(rows):
+                if '1C START' in (row.get('Event') or '').split('+'):
+                    # The sensor swings by 10 degrees: 20 seconds around it.
+                    near = [float(r['Sensor']) for r in
+                            rows[max(0, i - 10):i + 11] if r['Sensor']]
+                    found.append(sum(near) / len(near))
+        except (OSError, ValueError, KeyError, TypeError, ArithmeticError,
+                csv.Error):
             continue
         if len(found) == 7:
             break

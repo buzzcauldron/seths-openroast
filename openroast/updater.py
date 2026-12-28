@@ -20,7 +20,7 @@ import tempfile
 import threading
 
 from openroast import roasters
-from openroast.qt import QtCore, QtGui, QtNetwork, QtWidgets
+from openroast.qt import QtCore, QtGui, QtNetwork, QtWidgets, Signal
 from openroast.version import __version__
 
 REPOSITORY = 'buzzcauldron/seths-openroast'
@@ -164,8 +164,7 @@ def set_automatic(on):
 
 class Updater(QtCore.QObject):
     """Asks, downloads and installs. busy() tells if a roast is under way."""
-    installed = QtCore.pyqtSignal(str) if hasattr(
-        QtCore, 'pyqtSignal') else QtCore.Signal(str)
+    installed = Signal(str)
 
     def __init__(self, window, busy):
         super(Updater, self).__init__(window)

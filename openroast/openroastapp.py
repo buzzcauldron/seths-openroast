@@ -19,6 +19,7 @@ from openroast import roasters
 from openroast import store
 from openroast import updater
 from openroast.version import __version__
+from openroast import page3d
 from openroast import utils as utils
 
 
@@ -148,6 +149,8 @@ def self_test():
         app.window.close()
         # the simulated one has nothing to end
         getattr(app.roaster, 'terminate', lambda: None)()
+    if '__DATA__' not in page3d.template():
+        raise RuntimeError('the 3D page is missing')
     if any('stylesheet' in str(message) for message in messages):
         raise RuntimeError('the style sheet is not usable')
     print('Openroast %s works' % __version__)

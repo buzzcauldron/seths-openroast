@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -22,6 +23,8 @@ except ImportError:         # Windows
     pty = None
 
 from tests.test_roasttab import FakeRoaster, app, build
+from openroast import awake
+from openroast import page3d
 from openroast import (alarms, analysis, phone, projection, roasters, sr700,
                        store, suggest, thermometer, tuning)
 from openroast.alarms import Alarm, Alarms
@@ -416,6 +419,78 @@ class WithTab(Home):
                     if crack is None:
                         ends.append(temps[-1])
             self.assertEqual(ends, [444, 452, 460, 468])
+
+    def test_bean_in_the_title(self):
+        for title, bean in (('Peru Chirinos, crack 467', 'Peru Chirinos'),
+                            ('Kenya, AA, City+', 'Kenya, AA'),
+                            ('Panama', 'Panama'), ('', ''), (None, '')):
+            self.assertEqual(store.bean_in(title), bean)
+
+    def titled(self, title):
+        recipe = suggest.recipe('x', suggest.OTHER, 'City')
+        recipe['roastName'] = title
+        self.tab.clear_roast()
+        self.tab.recipes.load_recipe_json(recipe)
+        self.tab.load_recipe_into_roast_tab()
+
+    def test_recipe_gives_the_bean(self):
+        self.titled('Peru, City')
+        self.assertEqual(self.g.notes, dict(bean='Peru', recipe='Peru, City'))
+        self.titled('Panama, City')         # another one before the roast
+        self.assertEqual(self.g.notes['bean'], 'Panama')
+        self.g.notes['bean'] = 'Typed'
+        self.titled('Peru, City')
+        self.assertEqual(self.g.notes,
+                         dict(bean='Typed', recipe='Peru, City'))
+
+    def test_last_four_of_the_same_recipe(self):
+        self.saved_roasts(9)
+        paths = store.roasts()
+        for i, path in enumerate(paths):
+            store.write_notes(path, dict(
+                recipe='Peru, City' if i % 2 else 'Panama, City'))
+        self.titled('Panama, City')
+        self.g.show_view('3D')
+        self.assertEqual(len(self.g._earlier), 4)
+        names = [os.path.basename(p)[5:10] + ' ' +
+                 os.path.basename(p)[11:16].replace('-', ':')
+                 for i, p in enumerate(paths) if not i % 2][:4]
+        self.assertEqual([e[0] for e in self.g._earlier], names)
+        self.titled('Never roasted, City')
+        self.assertEqual(self.g._earlier, [])
+
+    def test_pages(self):
+        self.assertIsNone(page3d.write())
+        self.saved_roasts(3)
+        paths = store.roasts()
+        title = 'Peru </script><b>/../x, City'
+        for path in paths[:2]:
+            store.write_notes(path, dict(recipe=title))
+        made = page3d.write(title)
+        self.assertEqual(os.path.dirname(made), page3d.folder())
+        with open(made, encoding='utf-8') as f:
+            page = f.read()
+        self.assertEqual(page.count('</script>'), 1)
+        self.assertNotIn('__DATA__', page)
+        data = json.loads(page.split('const R=')[1].split(',$=i=>')[0])
+        self.assertEqual(len(data), 2)
+        self.assertGreater(data[0]['name'], '')
+        self.assertLess(data[0]['name'], data[1]['name'])
+        with open(page3d.write(), encoding='utf-8') as f:
+            self.assertEqual(f.read().count('</script>'), 1)
+        self.assertEqual(len(os.listdir(page3d.folder())), 2)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'only on macOS')
+    def test_awake(self):
+        a = awake.Awake()
+        a.keep(False)
+        a.keep(True)
+        process = a._process
+        a.keep(True)
+        self.assertIs(a._process, process)
+        self.assertIsNone(process.poll())
+        a.keep(False)
+        self.assertIsNotNone(process.poll())
 
     def test_late_first_crack(self):
         # 481 was measured on a real SR700.

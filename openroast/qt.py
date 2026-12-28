@@ -38,6 +38,7 @@ else:
     raise ImportError('OPENROAST_QT must be pyqt6 or pyside6, not %r' % BINDING)
 
 QAction = QtGui.QAction
+Signal = QtCore.pyqtSignal if BINDING == 'pyqt6' else QtCore.Signal
 
 # Qt6 moved QFileSystemModel from QtWidgets to QtGui.
 if not hasattr(QtWidgets, 'QFileSystemModel'):

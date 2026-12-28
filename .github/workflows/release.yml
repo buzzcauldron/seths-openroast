@@ -1,4 +1,4 @@
-# Pushing a tag such as v2.1.0-beta.4 tests, builds the packages and makes a
+# Pushing a tag such as v2.1.0-beta.5 tests, builds the packages and makes a
 # draft release. The app offers a release only once it is published.
 name: Release
 on:

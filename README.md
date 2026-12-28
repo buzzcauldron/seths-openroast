@@ -20,7 +20,8 @@ updated for current systems. See the [changelog](CHANGELOG.md) for what changed.
 - Suggested recipe for a bean and a degree of roast (SR700)
 - Watch and cool from an iPhone or Android phone
 - Second thermometer of your own on a USB port
-- Turning 3D view of your latest roasts
+- Turning 3D view of the last four roasts of the same recipe, and 3D pages for any
+  browser in `Documents/Openroast/Roasts in 3D`
 - Every roast is saved, and the graph can be saved as an image or CSV
 - Simulated roaster, so you can try it without hardware
 
@@ -145,7 +146,7 @@ For Docker, `OPENROAST_PORT` (default `6080`) and `SCREEN_SIZE` (default
 venv/bin/python -m unittest discover tests
 ```
 
-Packages are built by `packaging/build.sh`. Pushing a tag such as `v2.1.0-beta.4`
+Packages are built by `packaging/build.sh`. Pushing a tag such as `v2.1.0-beta.5`
 tests and builds them on GitHub and makes a draft release; the app offers it
 once you publish the draft.
 
@@ -167,6 +168,12 @@ Points**. They are places to begin, not tested profiles: the temperatures come
 from [published SR700 roasts](https://github.com/philstyle/roast_log), where the
 built-in sensor read about 427 °F at first crack, and yours can differ. Mark
 first crack in two or more roasts and the suggestions move to your roaster.
+
+The bean of a roast is the title of its recipe up to the last comma: `Peru Chirinos,
+City+` is the bean `Peru Chirinos`. Another one can be typed in the notes.
+
+macOS stays awake during a roast as long as the lid is open. On Linux, turn
+automatic sleep off before you roast.
 
 For a bean you do not know, choose **First guess**. It climbs until you press
 **1C START** at the first cracks, plans the rest from there, and saves the roast as

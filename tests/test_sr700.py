@@ -31,11 +31,16 @@ class FakePort(object):
         self.fail_reads = multiprocessing.Value('i', 0)
         self.fail_writes = multiprocessing.Value('i', 0)
         self.closed = multiprocessing.Value('i', 0)
+        self.fail_opens = multiprocessing.Value('i', 0)
         self.silent = multiprocessing.Value('i', 0)
         self.temp = multiprocessing.Value('i', 200)
         self.buffer = b''
 
     def __call__(self, **settings):         # stands in for serial.Serial
+        if self.fail_opens.value:
+            self.fail_opens.value -= 1
+            import termios
+            raise termios.error(22, 'Invalid argument')
         return self
 
     def write(self, packet):
@@ -210,6 +215,13 @@ class SR700(unittest.TestCase):
                 return True
         self.wait(lambda: all(gone(p) for p in pids[:]), 5, 'still running')
         self.assertCooling()
+
+    def test_port_that_goes_away_while_it_is_opened(self):
+        self.r.disconnect()
+        self.port.fail_opens.value = 3
+        self.r.auto_connect()
+        self.wait(lambda: self.r.connected, 12, 'gave up')
+        self.assertEqual(self.port.fail_opens.value, 0)
 
     def test_cool_after_stop(self):
         self.start()

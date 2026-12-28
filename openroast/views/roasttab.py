@@ -13,6 +13,8 @@ from openroast.qt import QtWidgets
 
 from openroast import alarms
 from openroast import analysis
+from openroast import awake
+from openroast import page3d
 from openroast import phone
 from openroast import roasters
 from openroast import sr700
@@ -53,6 +55,7 @@ class RoastTab(QtWidgets.QWidget):
         # Use a blinker for connect_state == CS_CONNECTING...
         self._connecting_blinker = True
         self._shown_fault = None
+        self.awake = awake.Awake()
         self._climb = None          # what a first guess would have gone on with
         self._heat = None           # (step, target, fan, when) of the last heat
         self._last_state = None
@@ -299,6 +302,7 @@ class RoastTab(QtWidgets.QWidget):
         self._last_state = state
         if state == before:
             return
+        self.awake.keep(state in ('roasting', 'cooling'))
         events = self.graphWidget.events
         if state == 'roasting':
             self.alarms.heat_starts()
@@ -311,6 +315,17 @@ class RoastTab(QtWidgets.QWidget):
             self.save_first_guess()
             if before in ('roasting', 'cooling'):
                 store.end_session()
+                self.save_pages()
+
+    def save_pages(self):
+        """The roasts of this recipe, and all, in 3D for a browser."""
+        try:
+            title = self.graphWidget.notes.get('recipe')
+            if title:
+                page3d.write(title)
+            page3d.write()
+        except Exception:       # the roast itself is saved
+            logging.exception('no 3D page')
 
     def cool_from_phone(self):
         if self.roaster.get_roaster_state() == 'roasting':
@@ -858,6 +873,8 @@ class RoastTab(QtWidgets.QWidget):
 
     def load_recipe_into_roast_tab(self):
         self.recipes.load_current_section()
+        self.graphWidget.set_recipe(
+            self.recipes.get_current_recipe().get('roastName'))
         self.graphWidget.set_length(sum(
             self.recipes.get_section_time(i) + 1
             for i in range(self.recipes.get_num_recipe_sections())))

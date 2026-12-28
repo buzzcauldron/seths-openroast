@@ -124,6 +124,7 @@ class RoastGraphWidget():
         layout.setSpacing(0)
         self.view3d = Roast3D()
         self._earlier = []
+        self._titled = None             # the bean by the title of the recipe
         bottom = QtWidgets.QHBoxLayout()
         bottom.setSpacing(0)
         bottom.addWidget(self.phaseLabel, 1)
@@ -435,7 +436,8 @@ class RoastGraphWidget():
             self.viewChanged(name)
 
     def _read_earlier(self):
-        """The latest saved roasts, without the current one."""
+        """The latest saved roasts of this recipe, without the current one.
+        Without a recipe, the latest of all."""
         folder, found = self.roasts_folder(), []
         try:
             names = sorted(os.listdir(folder), reverse=True)
@@ -444,6 +446,11 @@ class RoastGraphWidget():
         for name in names:
             path = os.path.join(folder, name)
             if not name.endswith('.csv') or path == self.autosavePath:
+                continue
+            if self.notes.get('recipe') and (
+                    not os.path.exists(store.notes_path(path)) or
+                    store.read_notes(path).get('recipe') !=
+                    self.notes['recipe']):
                 continue
             try:
                 seconds, temps, events = analysis.read_roast(path)
@@ -468,6 +475,20 @@ class RoastGraphWidget():
             self.view3d.set_roasts(
                 (self.graphXValueList, self.graphYValueList, self.events),
                 others, self._time_end(), self._projected, self._target_steps())
+
+    def set_recipe(self, title):
+        """The recipe that was loaded. A bean typed in the notes stays."""
+        self.notes.pop('recipe', None)
+        if self.notes.get('bean') in (None, '', self._titled):
+            self.notes.pop('bean', None)
+            self._titled = store.bean_in(title)
+            if self._titled:
+                self.notes['bean'] = self._titled
+        if title:
+            self.notes['recipe'] = title
+        if self.view == '3D':
+            self._earlier = self._read_earlier()
+        self.forget_model()
 
     def forget_model(self):
         """The settings were changed. A roast under way keeps its model."""
