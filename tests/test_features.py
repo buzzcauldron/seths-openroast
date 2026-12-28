@@ -395,9 +395,13 @@ class WithTab(Home):
         for name, kind in (('Ethiopia Guji Natural', 'Ethiopia, natural'),
                            ('Yirgacheffe washed', 'Ethiopia, washed'),
                            ('Kenya Nyeri AA', 'Kenya and other dense, washed'),
-                           ('Costa Rica natural', 'Colombia and other washed'),
+                           ('Costa Rica natural', 'Other natural or honey'),
+                           ('Costa Rica Honey', 'Other natural or honey'),
+                           ('Sumatra Wet Process', 'Colombia and other washed'),
+                           ('Brazil', 'Brazil and other soft, natural'),
                            ('Sumatra', 'Sumatra and other wet-hulled'),
-                           ('decaf', None), ('', None)):
+                           ('Colombia Decaf SWP', 'Decaf'), ('javascript', None),
+                           ('mystery', None), ('', None)):
             self.assertEqual(suggest.kind_of(name), kind)
         for kind in suggest.KINDS:
             ends = []
@@ -412,6 +416,50 @@ class WithTab(Home):
                     if crack is None:
                         ends.append(temps[-1])
             self.assertEqual(ends, [444, 452, 460, 468])
+
+    def test_origins(self):
+        for origin, (kind, _) in suggest.ORIGINS.items():
+            self.assertEqual(suggest.origin_of('x %s y' % origin), origin)
+            self.assertEqual(suggest.kind_of(origin), kind)
+
+    def test_levels_in(self):
+        for text, first, last in (
+                ('City to Full City', 'City', 'Full City'),
+                ('City+ to Full City+', 'City+', 'Full City+'),
+                ('City Plus', 'City+', 'City+'),
+                ('Full City to Vienna', 'Full City', 'Full City+')):
+            levels = suggest.levels_in(text)
+            self.assertEqual((levels[0], levels[-1]), (first, last), text)
+        self.assertEqual(suggest.levels_in('as you like'), [])
+
+    PAGE = """Ethiopia
+        Kenya
+        Mexico City office
+        Rwanda Dry Process Example Lot
+        $8.50
+        Country\tRwanda
+        Processing Method\tDry Process (Natural)
+        Roast Recommendations\tCity to Full City
+        You may also like
+        Kenya Example AA"""
+
+    def test_read_page(self):
+        page = suggest.read_page(self.PAGE)
+        self.assertEqual(page['levels'], ['City', 'City+', 'Full City'])
+        self.assertEqual(page['kind'], 'Other natural or honey')
+        self.assertEqual(page['name'], 'Rwanda Dry Process Example Lot')
+        for text in ('', '\0' * 99, 'x' * 10 ** 6, '\n' * 10 ** 6, 'city ' * 10 ** 5):
+            self.assertFalse(any(suggest.read_page(text).values()))
+
+    def test_paste_a_page(self):
+        dialog = roastdialogs.SuggestDialog(None, 'SR700')
+        QtWidgets.QApplication.clipboard().setText(self.PAGE)
+        dialog.read_page()
+        self.assertEqual(dialog.levels.checkedButton().text(), 'City+')
+        self.assertIn('Rwanda', dialog.recipe['roastName'])
+        QtWidgets.QApplication.clipboard().setText('nothing here')
+        dialog.read_page()
+        self.assertIn('No bean', dialog.found.text())
 
     def test_suggest_dialog(self):
         dialog = roastdialogs.SuggestDialog(None, 'SR700')

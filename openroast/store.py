@@ -224,7 +224,7 @@ def first_crack(roaster):
 def save_recipe(recipe):
     """In My Recipes, never over another one. Returns the path."""
     base = os.path.join(folder(), 'Recipes', 'My Recipes', tools.format_filename(
-        recipe['roastName']).strip('._') or 'suggestion')
+        recipe['roastName'][:80]).strip('._') or 'suggestion')
     path, number = base + '.json', 2
     while os.path.exists(path):
         path, number = '%s_%d.json' % (base, number), number + 1

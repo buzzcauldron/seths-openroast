@@ -59,6 +59,8 @@ class Dialog(QtWidgets.QDialog):
 
     def text(self, text):
         label = QtWidgets.QLabel(text)
+        # Never as HTML: names can come from a page that was pasted.
+        label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         label.setWordWrap(True)
         self.body.addWidget(label)
         return label
@@ -556,13 +558,24 @@ class SuggestDialog(Dialog):
         self.sr700 = roaster == 'SR700'
         self.crack = (store.first_crack(roaster) if self.sr700 and
                       roasters.learning() else None)
-        self.bean = combo([''] + [b['name'] for b in store.beans()])
+        mine = [b['name'] for b in store.beans()]
+        self.bean = combo([''] + mine + [
+            o for o in sorted(suggest.ORIGINS) if o not in mine])
         self.bean.setEditable(True)
         self.kind = combo(list(suggest.KINDS), suggest.OTHER)
         form = QtWidgets.QFormLayout()
         form.addRow(QtWidgets.QLabel('Bean'), self.bean)
         form.addRow(QtWidgets.QLabel('Kind'), self.kind)
         self.body.addLayout(form)
+        self.advice = []
+        self.paste = QtWidgets.QPushButton('PASTE A BEAN PAGE')
+        self.paste.setAutoDefault(False)
+        self.paste.setToolTip('Copy the page of a bean in your browser first: '
+                              'its title, process and recommended roast')
+        self.paste.clicked.connect(lambda _checked=False: self.read_page())
+        self.body.addWidget(self.paste)
+        self.found = self.text('')
+        self.found.hide()
         row = QtWidgets.QHBoxLayout()
         self.levels = QtWidgets.QButtonGroup(self)
         for level in suggest.LEVELS:
@@ -594,8 +607,30 @@ class SuggestDialog(Dialog):
         else:
             self.show_recipe()
 
+    def read_page(self):
+        """Only what was copied by hand; nothing is fetched."""
+        page = suggest.read_page(QtWidgets.QApplication.clipboard().text())
+        self.found.show()
+        if not any(page.values()):
+            self.found.setText('No bean found in what you copied. Copy its '
+                               'title, process and recommended roast.')
+            return
+        self.advice = []
+        if page['name']:
+            self.bean.setEditText(page['name'])
+        if page['kind']:
+            self.kind.setCurrentText(page['kind'])
+        self.advice = page['levels']
+        self.usual_level()
+        self.found.setText('From the page: %s. Recommended: %s. Check it.' % (
+            page['name'] or 'no name',
+            ' to '.join(dict.fromkeys((self.advice[0], self.advice[-1])))
+            if self.advice else 'not found'))
+
     def usual_level(self, *_):
-        usual = suggest.KINDS[self.kind.currentText()][1]
+        usual = suggest.KINDS[self.kind.currentText()][0]
+        if self.advice and usual not in self.advice:
+            usual = self.advice[len(self.advice) // 2]
         for button in self.levels.buttons():
             button.setChecked(button.text() == usual)
         self.show_recipe()

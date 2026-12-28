@@ -32,7 +32,14 @@ class RecipesTab(QtWidgets.QWidget):
         self.browser = self.create_recipe_browser()
         self.layout.addWidget(self.browser, 0, 0)
         self.createNewRecipeButton = self.create_new_recipe_button()
-        self.layout.addWidget(self.createNewRecipeButton, 1, 0)
+        self.suggestButton = QtWidgets.QPushButton("SUGGEST A ROAST")
+        self.suggestButton.setObjectName("smallButtonAlt")
+        self.suggestButton.clicked.connect(
+            lambda _checked=False: self.MainWindow.suggest())
+        left = QtWidgets.QVBoxLayout()
+        left.addWidget(self.suggestButton)
+        left.addWidget(self.createNewRecipeButton)
+        self.layout.addLayout(left, 1, 0)
 
         # Create recipe window.
         self.recipe_window = self.create_recipe_window()
@@ -93,6 +100,7 @@ class RecipesTab(QtWidgets.QWidget):
         # Create all of the gui Objects
         window = QtWidgets.QGridLayout()
         self.nameLabel = QtWidgets.QLabel("Recipe Name")
+        self.nameLabel.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.creatorLabel = QtWidgets.QLabel("Created by ")
         self.totalTimeLabel = QtWidgets.QLabel("Total Time: ")
         self.roastTypeLabel = QtWidgets.QLabel("Roast Type: ")

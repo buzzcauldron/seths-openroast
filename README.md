@@ -156,12 +156,16 @@ SR700: cool between heat pulses** and try again without beans.
 
 ## Suggested roasts
 
-**Roast > Suggest a Roast** makes a recipe from the name of a bean and a degree
+**Suggest a Roast**, in the Recipes tab and the Roast menu, makes a recipe from the name of a bean and a degree
 of roast. The same recipes, one per origin, are under **Recipes > Starting
 Points**. They are places to begin, not tested profiles: the temperatures come
 from [published SR700 roasts](https://github.com/philstyle/roast_log), where the
 built-in sensor read about 427 °F at first crack, and yours can differ. Mark
 first crack in two or more roasts and the suggestions move to your roaster.
+
+For beans from a shop, copy the bean's page in your browser and press **Paste a
+Bean Page**: it picks out the origin, process and recommended roast. Check what
+it found. The suggestion window is for the SR700 only.
 
 ## Phone
 

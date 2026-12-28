@@ -8,6 +8,8 @@ more than a probe in the beans. The degrees of roast are the usual bean
 temperatures plus that. How the kinds of coffee differ is common roasting
 advice; it was not measured.
 """
+import re
+
 CRACK = 427             # deg F
 MOST_SHIFT = 25         # for a roaster whose first crack is elsewhere
 HOTTEST = 475           # no suggestion goes beyond
@@ -20,47 +22,180 @@ LEVELS = {
     'Full City+': (468, 'Medium to dark. At the first snaps of second crack.'),
 }
 
-# name: (words in the name of a bean, level, why, steps before the last two)
+# name: (level, why, steps before the last two)
 KINDS = {
     'Ethiopia, washed': (
-        ('ethiopia', 'yirgacheffe', 'sidam', 'guji'), 'City',
-        'Light, to keep the florals and acidity.',
+        'City', 'Light, to keep the florals and acidity.',
         ((290, 60, 9), (330, 75, 9), (370, 90, 8), (400, 90, 7), (420, 75, 7))),
     'Ethiopia, natural': (
-        (), 'City+', 'A gentler start, as naturals scorch sooner.',
+        'City+', 'A gentler start, as naturals scorch sooner.',
         ((275, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (418, 75, 7))),
     'Kenya and other dense, washed': (
-        ('kenya', 'rwanda', 'burundi', 'tanzania'), 'City+',
-        'More heat early, a short finish to keep the fruit.',
+        'City+', 'More heat early, a short finish to keep the fruit.',
         ((300, 60, 9), (345, 75, 9), (385, 75, 8), (412, 75, 7), (428, 75, 7))),
     'Colombia and other washed': (
-        ('colombia', 'guatemala', 'costa rica', 'honduras', 'peru', 'mexico',
-         'nicaragua', 'salvador', 'panama', 'bolivia', 'ecuador'), 'City+',
-        'An even climb.',
+        'City+', 'An even climb.',
         ((285, 60, 9), (330, 75, 9), (370, 90, 8), (402, 90, 7), (424, 90, 7))),
+    'Other natural or honey': (
+        'City+', 'A gentler start, as naturals and honeys scorch sooner.',
+        ((275, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (420, 90, 7))),
     'Brazil and other soft, natural': (
-        ('brazil', 'brasil', 'natural', 'yemen'), 'Full City',
+        'Full City',
         'Slow drying and little heat early. First crack can be quiet.',
         ((265, 90, 9), (305, 90, 9), (345, 90, 8), (385, 90, 7), (415, 90, 7))),
     'Sumatra and other wet-hulled': (
-        ('sumatra', 'sulawesi', 'indonesia', 'flores', 'mandheling', 'lintong',
-         'java'), 'Full City',
+        'Full City',
         'Uneven color and a quiet first crack: go by time and smell.',
         ((272, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (418, 90, 7))),
+    'Decaf': (
+        'City+', 'A gentle start and less heat before first crack, which can '
+        'be quiet and then go fast. Decaf looks darker than it is.',
+        ((265, 90, 9), (305, 90, 9), (345, 90, 8), (385, 90, 7), (412, 90, 7))),
 }
 OTHER = 'Colombia and other washed'
+NATURAL = 'Other natural or honey'
+_ETHIOPIA, _DENSE = 'Ethiopia, washed', 'Kenya and other dense, washed'
+_SOFT, _HULLED = ('Brazil and other soft, natural',
+                  'Sumatra and other wet-hulled')
+
+# origin: (kind as it is usually processed, other names that stand for it)
+ORIGINS = {
+    'Ethiopia': (_ETHIOPIA, (
+        'yirgacheffe', 'yirga', 'sidamo', 'sidama', 'guji', 'harrar', 'harar',
+        'limu', 'jimma', 'agaro', 'kochere', 'gedeb')),
+    'Kenya': (_DENSE, ('nyeri', 'kirinyaga', 'kiambu', 'embu', 'muranga')),
+    'Rwanda': (_DENSE, ('nyamasheke', 'rulindo')),
+    'Burundi': (_DENSE, ('kayanza', 'ngozi')),
+    'Tanzania': (_DENSE, ('kilimanjaro', 'mbeya')),
+    'Uganda': (_DENSE, ('bugisu', 'sipi')),
+    'Congo': (_DENSE, ('kivu',)),
+    'Malawi': (_DENSE, ()),
+    'Zambia': (_DENSE, ()),
+    'Yemen': (NATURAL, ('mokha', 'haraaz')),
+    'Colombia': (OTHER, ('huila', 'nari\u00f1o', 'narino', 'cauca', 'tolima',
+                         'antioquia', 'urrao', 'inza')),
+    'Guatemala': (OTHER, ('huehuetenango', 'antigua', 'atitlan',
+                          'acatenango', 'xinabajul')),
+    'Costa Rica': (OTHER, ('tarrazu', 'tarraz\u00fa')),
+    'Honduras': (OTHER, ('marcala', 'copan')),
+    'El Salvador': (OTHER, ('santa ana', 'apaneca')),
+    'Nicaragua': (OTHER, ('jinotega', 'matagalpa', 'nueva segovia')),
+    'Panama': (OTHER, ('boquete', 'volcan')),
+    'Mexico': (OTHER, ('chiapas', 'oaxaca', 'veracruz')),
+    'Peru': (OTHER, ('cajamarca', 'cusco', 'jaen')),
+    'Bolivia': (OTHER, ('caranavi',)),
+    'Ecuador': (OTHER, ('loja', 'pichincha')),
+    'Dominican Republic': (OTHER, ()),
+    'Haiti': (OTHER, ()),
+    'Jamaica': (OTHER, ('blue mountain',)),
+    'Puerto Rico': (OTHER, ()),
+    'Hawaii': (OTHER, ('kona', 'kau', 'maui')),
+    'Papua New Guinea': (OTHER, ('png', 'kainantu', 'aiyura')),
+    'Timor-Leste': (OTHER, ('timor', 'ermera')),
+    'Java': (OTHER, ()),
+    'China': (OTHER, ('yunnan',)),
+    'Thailand': (OTHER, ()),
+    'Vietnam': (OTHER, ()),
+    'Brazil': (_SOFT, ('brasil', 'cerrado', 'sul de minas', 'mogiana')),
+    'India': (_SOFT, ('monsooned', 'malabar', 'mysore')),
+    'Sumatra': (_HULLED, ('mandheling', 'lintong', 'aceh', 'gayo',
+                          'indonesia')),
+    'Sulawesi': (_HULLED, ('toraja',)),
+    'Flores': (_HULLED, ()),
+}
+_WASHED = r'fully washed|washed|wet[- ]process'
+_NATURAL = r'natural|dry[- ]process|honey|miel'
+LONGEST_PAGE = 60000     # letters, and lines:
+MOST_LINES = 1500
 
 
-def kind_of(bean):
-    """The kind that the name of a bean speaks of, or None."""
-    name = bean.lower()
-    natural = 'natural' in name or 'dry process' in name
-    for kind, (words, _, _, _) in KINDS.items():
-        if any(word in name for word in words):
-            if kind == 'Ethiopia, washed' and natural:
-                return 'Ethiopia, natural'
-            return kind
-    return None
+def _has(words, text):
+    """As words of their own: Java is not in javascript."""
+    return re.search(r'(?<!\w)(?:%s)(?!\w)' % words, text) is not None
+
+
+def origin_of(text):
+    """The origin that is named first in a text, or None."""
+    text, found = text.lower(), []
+    for origin, (_, names) in ORIGINS.items():
+        words = '|'.join(re.escape(n) for n in (origin.lower(),) + names)
+        match = re.search(r'(?<!\w)(?:%s)(?!\w)' % words, text)
+        if match:
+            found.append((match.start(), origin))
+    return min(found)[1] if found else None
+
+
+def kind_of(bean, process=''):
+    """The kind that the name of a bean speaks of, or None. process: more
+    text about how it was processed."""
+    name = '%s %s' % (bean.lower(), process.lower())
+    if _has(r'decaf|decaffeinated|swp', name):
+        return 'Decaf'
+    if _has(r'wet[- ]hulled|giling basah', name):
+        return _HULLED
+    origin = origin_of(bean)
+    natural = _has(_NATURAL, name)
+    if origin is None:
+        return NATURAL if natural else OTHER if _has(_WASHED, name) else None
+    kind = ORIGINS[origin][0]
+    if kind == _ETHIOPIA:
+        return 'Ethiopia, natural' if natural else kind
+    if natural and kind != _SOFT:
+        return NATURAL
+    if not natural and _has(_WASHED, name):
+        return kind if kind in (_DENSE, OTHER) else OTHER
+    return kind
+
+
+def levels_in(text):
+    """The degrees of roast that a recommendation names, light to dark. What
+    is darker than the darkest here counts as that."""
+    text = re.sub(r'\s*(?:\+|\bplus\b)', '+', text.lower())
+    names = list(LEVELS)
+    found = set()
+    for match in re.finditer(r'full[ -]city\+?|city\+?|vienna|french', text):
+        word = match.group().replace('-', ' ')
+        found.add(names[-1] if word in ('vienna', 'french')
+                  else names[[n.lower() for n in names].index(word)])
+    if not found:
+        return []
+    places = [names.index(n) for n in found]
+    return names[min(places):max(places) + 1]
+
+
+def _after(label, lines):
+    """What a page says behind a label, on the same line or the next."""
+    for i, line in enumerate(lines):
+        match = re.match(r'(?:%s)\b\s*:?\s*(.*)' % label, line, re.IGNORECASE)
+        if match:
+            rest = match.group(1) or (lines[i + 1] if i + 1 < len(lines) else '')
+            return rest[:200]
+    return ''
+
+
+def read_page(text):
+    """What the copied text of a bean's page says: {'name', 'kind', 'levels'}.
+    Each can be empty. Only made out from words, so show it to the user."""
+    lines = [' '.join(line.split()) for line in text[:LONGEST_PAGE].splitlines()]
+    lines = [line for line in lines if line][:MOST_LINES]
+    process = _after(r'process(?:ing)?(?: method| type)?', lines)
+    country = _after(r'country|origin', lines)
+    advice = _after(r'(?:roast(?:ing)? recommendations?|recommended roasts?'
+                    r'(?: level)?|roast levels?)', lines)
+    # A title has more than the bare name of a country, as in a menu, and is
+    # shorter than a sentence.
+    names = [line for line in lines if 1 < len(line.split()) and
+             len(line) <= 70 and len(line.split()) > len((origin_of(line) or '').split()) and
+             not line.endswith('.') and ':' not in line and
+             not re.match(r'(country|origin|region|process|roast)', line,
+                          re.IGNORECASE) and
+             (origin_of(line) or _has(r'decaf|blend', line.lower()))]
+    # Menus and other beans are on the page too.
+    same = [n for n in names if origin_of(n) == origin_of(country)]
+    name = ((same if origin_of(country) else names) or [''])[0]
+    kind = kind_of(name if origin_of(name) else '%s %s' % (name, country),
+                   process)
+    return dict(name=name, kind=kind, levels=levels_in(advice))
 
 
 def climb(points):
@@ -77,7 +212,7 @@ def climb(points):
 
 def recipe(bean, kind, level, crack=None):
     """crack: what the sensor of this roaster read at first crack, if known."""
-    _, _, why, steps = KINDS[kind]
+    _, why, steps = KINDS[kind]
     shift = 0
     if crack is not None:
         shift = int(round(min(MOST_SHIFT, max(-MOST_SHIFT, crack - CRACK))))

@@ -46,7 +46,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   roasts, and keeps the result only if it does better on roasts it held back.
 - **Roast > Suggest a Roast**: enter a bean, choose a degree of roast from City
   to Full City+, and load or save the recipe. For the SR700. It moves with the
-  first crack you marked in earlier roasts, if learning is on.
+  first crack you marked in earlier roasts, if learning is on. It knows 37
+  origins and their regions, washed, natural, honey, wet-hulled and decaf. It is
+  also a button in the Recipes tab.
+- **Paste a Bean Page** in that window reads the origin, process and recommended
+  roast from the text of a seller's page that you copied. It fetches nothing.
 - Seven recipes in Starting Points, one per origin. Their temperatures come from
   60 published SR700 roasts; the differences between origins are common advice.
   None has been roasted.
