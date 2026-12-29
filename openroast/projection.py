@@ -195,6 +195,15 @@ class Model(object):
         return points
 
 
+class Held(object):
+    """Heat that is set by hand, in place of a control."""
+    def __init__(self, level):
+        self.level = level
+
+    def update(self, temp, target):
+        return self.level
+
+
 class Pair(object):
     """Two models of a roast: one that begins with what earlier roasts showed,
     and one that does not. If the earlier ones mislead, because they were of
@@ -202,6 +211,11 @@ class Pair(object):
     AHEAD = 40              # seconds over which they are compared
     EVERY = 5
     MUCH = 1.3              # times worse, before the memory is given up
+
+    def use(self, control):
+        """Go on with another control of the heat."""
+        for model in self.models:
+            model.control = copy.deepcopy(control)
 
     def __init__(self, control=None, learned=None, settings=None):
         self.models = [Model(control, None, settings)]

@@ -103,6 +103,28 @@ def save_learning(on):
     settings.sync()
 
 
+def zones():
+    """Are drying and browning shaded in the graph?"""
+    return _settings().value('zones') in (True, 'true')
+
+
+def save_zones(on):
+    settings = _settings()
+    settings.setValue('zones', bool(on))
+    settings.sync()
+
+
+def levels():
+    """Are heat and fan drawn in the graph?"""
+    return _settings().value('levels') in (True, 'true')
+
+
+def save_levels(on):
+    settings = _settings()
+    settings.setValue('levels', bool(on))
+    settings.sync()
+
+
 def extension_tube():
     """Is there an extension tube on the SR700?"""
     return _settings().value('extensionTube') in (True, 'true')

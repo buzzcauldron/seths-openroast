@@ -80,21 +80,27 @@ class Status(Drawing):
     def __init__(self):
         super(Status, self).__init__()
         self.off = self.heat = self.seconds = self.score = None
+        self.heatClicked = None         # called for a click on that row
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
                            QtWidgets.QSizePolicy.Policy.Expanding)
 
-    def show_values(self, temp, target, ror, heat, roasting, score=None):
+    def show_values(self, temp, target, ror, heat, roasting, score=None,
+                    manual=False):
         """ror: deg/min or NaN. heat: 0 to 8, None if it is not known. score:
         of the projection, see projection.Score."""
         self.score = score
         self.off = self.heat = self.seconds = None
         if roasting:
             self.heat = heat
-            self.off = temp - target
-            if ror == ror and ror * self.off < 0:
+            self.off = None if manual else temp - target
+            if self.off is not None and ror == ror and ror * self.off < 0:
                 seconds = -self.off / ror * 60
                 self.seconds = seconds if seconds <= self.LONGEST else None
         self.update()
+
+    def mousePressEvent(self, event):
+        if self.heatClicked and event.position().y() < 6 + self.ROW:
+            self.heatClicked()
 
     def rows(self):
         return (('HEAT', '--' if self.heat is None else

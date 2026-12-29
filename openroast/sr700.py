@@ -195,6 +195,11 @@ FAULT_TEXTS = {
 }
 
 
+# Heat set by hand has no target. It is off from here on, and RoastWatch takes a
+# roast that still gets no cooler for one out of control.
+MANUAL_LIMIT = 520
+
+
 class RoastWatch(object):
     """Notices a roast that is out of control. Feed it while roasting."""
     NO_READING = 10         # seconds without a usable temperature
@@ -325,6 +330,7 @@ class freshroastsr700(object):
 
         # for SW PWM heater setting
         self._heater_level = sharedctypes.Value('i', 0)
+        self._manual_level = sharedctypes.Value('i', -1)
         # the following vars are not process-safe, do not access them
         # from the comm or timer threads, nor from the callbacks.
         self._ext_sw_heater_drive = ext_sw_heater_drive
@@ -556,6 +562,19 @@ class freshroastsr700(object):
     @total_time.setter
     def total_time(self, value):
         self._total_time.value = value
+
+    @property
+    def manual_level(self):
+        """Get/Set the heat, 0 to 8, by hand. None: the thermostat sets it."""
+        level = self._manual_level.value
+        return None if level < 0 else level
+
+    @manual_level.setter
+    def manual_level(self, value):
+        if value is not None and value not in range(
+                self._heater_bangbang_segments + 1):
+            raise RoasterValueError
+        self._manual_level.value = -1 if value is None else value
 
     @property
     def heater_level(self):
@@ -1061,7 +1080,8 @@ class freshroastsr700(object):
                         self._reading_at = now
                     fault = watch.update(
                         now, self._reading_at, self.current_temp,
-                        self.target_temp,
+                        self.target_temp if self.manual_level is None else
+                        MANUAL_LIMIT - RoastWatch.HOT_MARGIN,
                         heater.heat_level if heater else 0) if thermostat else 0
                     if fault:
                         logging.error('comm - roast stopped, fault %d', fault)
@@ -1086,8 +1106,15 @@ class freshroastsr700(object):
                                 heater.heat_level = self._heater_level.value
                             else:
                                 # thermostat
-                                output = pidc.update(
-                                    self.current_temp, self.target_temp)
+                                manual = self.manual_level
+                                if manual is not None:
+                                    output = manual if self.current_temp < MANUAL_LIMIT else 0
+                                    # The thermostat goes on from there.
+                                    pidc.Derivator = self.current_temp
+                                    pidc.Integrator = output / pidc.Ki if pidc.Ki else 0
+                                else:
+                                    output = pidc.update(
+                                        self.current_temp, self.target_temp)
                                 heater.heat_level = output
                                 # make this number visible to other processes...
                                 self._heater_level.value = heater.heat_level

@@ -242,6 +242,173 @@ class WithTab(Home):
                 self.tab.start_roast()
             self.assertEqual(self.r.state, state)
 
+    def by_hand(self):
+        """In the second step of a roast, at 300 degrees."""
+        self.tab.recipes.load_recipe_json(dict(roastName='Peru, City', steps=[
+            dict(targetTemp=t, sectionTime=s, fanSpeed=f) for t, s, f in (
+                (250, 30, 9), (300, 30, 8), (350, 30, 7), (400, 30, 6))] + [
+            dict(cooling=True, sectionTime=60, fanSpeed=9)]))
+        self.tab.load_recipe_into_roast_tab()
+        self.r.current_temp, self.r.heater_level = 240, 5
+        self.run_for(60)
+        self.tab.next_section()
+        self.r.time_remaining = 20
+        self.tab.manualButton.click()
+
+    def test_manual_heat(self):
+        self.by_hand()
+        self.assertEqual((self.r.manual_level, self.r.fan_speed), (5, 8))
+        self.assertEqual(self.r.time_remaining, 180)    # 82 would be short
+        self.tab.heatSlider.setValue(7)
+        self.assertEqual((self.r.manual_level, self.tab.heatSpinBox.value()),
+                         (7, 7))
+        self.assertTrue(self.tab.tempSlider.isHidden())
+        self.assertFalse(self.tab.heatSlider.isHidden())
+        self.tab.next_section()                         # does nothing
+        self.assertEqual((self.r.state, self.r.manual_level), ('roasting', 7))
+        self.r.current_temp = 340
+        for _ in range(12):
+            self.g.graph_tick()
+        self.tab.update_data()
+        self.assertEqual(self.r.target_temp, 340)
+        self.assertTrue(self.g._projected)
+        self.assertIs(self.g.notes['manual'], True)
+        self.tab.manualButton.click()                   # to the third step
+        self.assertIsNone(self.r.manual_level)
+        self.assertEqual((self.r.target_temp, self.r.fan_speed, self.r.state),
+                         (350, 7, 'roasting'))
+
+    def test_manual_heat_ends(self):
+        for end, state in ((self.tab.coolButton.click, 'cooling'),
+                           (self.r.idle, 'idle'), (None, 'cooling')):
+            self.tab.clear_roast()
+            self.r.state = 'idle'
+            self.by_hand()
+            if end:
+                end()
+            else:
+                self.r.time_remaining = 0
+                self.tab.recipes.move_to_next_section()
+            for _ in range(3):
+                self.tab.update_data()
+            self.assertEqual(self.r.state, state)
+            self.assertIsNone(self.r.manual_level)
+            self.assertFalse(self.tab.manualButton.isChecked())
+            self.assertFalse(self.tab.tempSlider.isHidden())
+            self.assertTrue(self.tab.heatSlider.isHidden())
+
+    def test_manual_heat_without_a_recipe(self):
+        self.tab.manualButton.click()
+        self.assertEqual(self.r.state, 'idle')
+        self.tab.heatSpinBox.setValue(3)
+        self.tab.startButton.click()
+        self.assertEqual((self.r.state, self.r.manual_level,
+                          self.r.time_remaining), ('roasting', 3, 720))
+        self.r.time_remaining = 0
+        self.tab.recipes.move_to_next_section()
+        self.assertEqual(self.r.state, 'cooling')
+        self.tab.update_data()
+        self.tab.manualButton.click()                   # not while cooling
+        self.assertIsNone(self.r.manual_level)
+
+    def test_heat_goes_on_until_the_alarm_after_first_crack(self):
+        self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
+        self.load()                         # 30 s, 30 s, then cools
+        self.r.state = 'roasting'
+        cooled = None
+        for second in range(1, 200):
+            self.r.current_temp += 1
+            self.g.graph_tick()
+            self.tab.update_data()
+            if second == 50:
+                self.tab.eventButtons['1C START'].click()
+                self.assertIn('Cools at 1:30', self.tab.alarmButton.text())
+            if self.r.state == 'cooling':
+                cooled = second
+                break
+            if self.r.time_remaining > 0:
+                self.r.time_remaining -= 1
+            else:
+                self.tab.recipes.move_to_next_section()
+        self.assertIn(cooled, (90, 91))
+        self.tab.recipes.heat_at_least(500)
+        self.assertLess(self.r.time_remaining, 200)     # not while it cools
+
+    def test_without_a_mark_the_recipe_ends_as_planned(self):
+        self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
+        self.load()
+        self.run_for(5)
+        self.tab.next_section()
+        self.r.time_remaining = 3
+        self.tab.update_data()
+        self.assertEqual(self.r.time_remaining, 3)
+
+    def test_space_bar_cools(self):
+        import importlib
+        QTest = importlib.import_module(
+            QtCore.__name__.split('.')[0] + '.QtTest').QTest
+        space = QtCore.Qt.Key.Key_Space
+        self.load()
+        self.tab.show()
+        self.tab.activateWindow()
+        app.processEvents()
+        QTest.keyClick(self.tab, space)
+        self.assertEqual(self.r.state, 'idle')          # starts nothing
+        for used in (self.tab.startButton, self.tab.moreButton,
+                     self.tab.green, self.tab.fanSpeedSpinBox,
+                     self.tab.sectTimeSpinBox, self.tab.fanSlider):
+            self.r.state = 'roasting'
+            self.tab.update_data()
+            used.setFocus()
+            QTest.keyClick(app.focusWidget() or self.tab, space)
+            self.assertEqual(self.r.state, 'cooling', used)
+            self.tab.update_data()
+            self.r.time_remaining = 100
+            QTest.keyClick(app.focusWidget() or self.tab, space)
+            self.assertEqual((self.r.state, self.r.time_remaining),
+                             ('cooling', 100), used)
+
+    def test_heat_and_fan_lines(self):
+        self.r.heater_level, self.r.fan_speed = 6, 9
+        self.run_for(60)
+        self.g.show_view('DETAIL')
+        self.assertEqual(len(self.g.heatLine.get_xdata()), 0)
+        click = types.SimpleNamespace(
+            position=lambda: types.SimpleNamespace(y=lambda: 15))
+        self.tab.status.mousePressEvent(click)
+        self.assertEqual(len(self.g.heatLine.get_xdata()), 60)
+        self.assertAlmostEqual(self.g.heatLine.get_ydata()[-1],
+                               6 / 9 * self.g.LEVELS_HIGH)
+        self.assertAlmostEqual(self.g.fanLine.get_ydata()[-1],
+                               self.g.LEVELS_HIGH)
+        self.g.show_view('STANDARD')
+        self.assertEqual(len(self.g.heatLine.get_xdata()), 0)
+        self.g.show_view('DETAIL')
+        self.tab.status.mousePressEvent(click)
+        self.assertEqual(len(self.g.fanLine.get_xdata()), 0)
+
+    def test_zones(self):
+        self.assertEqual(analysis.zones({}, 100), [('DRY', 0, 100)])
+        self.assertEqual(analysis.zones({'1C START': 90}, 100), [])
+        marks = {'CHARGE': 20, 'DRY END': 60, '1C START': 90, 'DROP': 95}
+        self.assertEqual(analysis.zones(marks, 100),
+                         [('DRY', 20, 60), ('BROWN', 60, 90)])
+        self.run_for(100)
+        self.g.show_view('DETAIL')
+        self.g.events.update(marks)
+        self.g.graph_draw()
+        before = len(self.g._marks)
+        self.g.toggle_zones()
+        self.assertEqual(len(self.g._marks), before + 2)
+        self.g.toggle_zones()
+        self.assertEqual(len(self.g._marks), before)
+
+    def test_manual_heat_after_a_crash(self):
+        self.by_hand()
+        self.tab.keep_session()
+        session = store.read_session()
+        self.assertEqual(session['step'], 3)            # then only cooling
+
     def test_extension_tube(self):
         self.load()
         self.tab.green.setValue(7)

@@ -71,6 +71,11 @@ QPushButton#smallButton, QPushButton#smallButtonAlt {
     height: 28px;
 }
 
+QPushButton#smallButton:checked {
+    background-color: #ffffff;
+    color: #000000;
+}
+
 QPushButton#eventButton {
     letter-spacing: 0px;
     width: 40px;
@@ -339,7 +344,7 @@ QDoubleSpinBox#greenSpinBox {
     color: #ffffff;
     border: 1px solid #ffffff;
     border-radius: 0px;
-    height: 28px;
+    height: 26px;
     padding: 0px;
 }
 

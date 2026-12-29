@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from multiprocessing import sharedctypes
 
 from openroast.qt import QtCore
+from openroast.qt import QtGui
 from openroast.qt import QtWidgets
 
 from openroast import alarms
@@ -16,12 +17,13 @@ from openroast import analysis
 from openroast import awake
 from openroast import page3d
 from openroast import phone
+from openroast import projection
 from openroast import roasters
 from openroast import sr700
 from openroast import sr900
 from openroast import store
 from openroast import suggest
-from openroast.controllers.recipe import validate_recipe
+from openroast.controllers.recipe import COOL_SECONDS, validate_recipe
 from openroast.views import customqtwidgets
 from openroast.views import roastdialogs
 from openroast.views import vector
@@ -38,10 +40,25 @@ def signals_blocked(*widgets):
             widget.blockSignals(state)
 
 
+class SpaceIsNoText(QtCore.QObject):
+    """For number fields: they would keep the space bar for themselves."""
+    def eventFilter(self, _widget, event):
+        if (event.type() == QtCore.QEvent.Type.ShortcutOverride and
+                event.key() == QtCore.Qt.Key.Key_Space):
+            event.ignore()
+            return True
+        return False
+
+
 class RoastTab(QtWidgets.QWidget):
     TIME_WITHOUT_RECIPE = 300       # seconds, if none was set
     MORE = 30               # seconds that the button adds
     HEAT_AGAIN = 60         # seconds in which a roast that cools can go on
+
+    LONGEST_AFTER_CRACK = 240       # seconds that an alarm can keep the heat
+
+    MANUAL_TIME = 720       # seconds, if there is no recipe
+    MANUAL_LEVEL = 4        # of the heat, to begin with
 
     MOST_GREEN = 5.0        # ounces that an SR700 is made for
     MOST_WITH_TUBE = 7.0    # what its user roasted, there is no official limit
@@ -58,6 +75,7 @@ class RoastTab(QtWidgets.QWidget):
 
         # Use a blinker for connect_state == CS_CONNECTING...
         self._connecting_blinker = True
+        self.manual_shown = False
         self._shown_fault = None
         self.awake = awake.Awake()
         self._climb = None          # what a first guess would have gone on with
@@ -93,6 +111,20 @@ class RoastTab(QtWidgets.QWidget):
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self.update_data)
         self.timer.start()
+
+        # The space bar cools. It is only taken during a roast, and then never
+        # presses a button that was used last, which could be ROAST.
+        self.coolKey = QtGui.QShortcut(
+            QtGui.QKeySequence(QtCore.Qt.Key.Key_Space), self)
+        self.coolKey.setContext(QtCore.Qt.ShortcutContext.ApplicationShortcut)
+        self.coolKey.setAutoRepeat(False)
+        self.coolKey.setEnabled(False)
+        self.coolKey.activated.connect(self.cool_by_key)
+        self.startButton.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self._no_text = SpaceIsNoText(self)
+        for field in (self.tempSpinBox, self.sectTimeSpinBox, self.heatSpinBox,
+                      self.fanSpeedSpinBox, self.green):
+            field.installEventFilter(self._no_text)
 
         # Set the roast tab diabled when starting.
         self.setEnabled(False)
@@ -161,6 +193,8 @@ class RoastTab(QtWidgets.QWidget):
 
     def new_control(self):
         """The heat control of this roaster, for the projection."""
+        if self.manual():
+            return projection.Held(self.heatSlider.value())
         if hasattr(self.roaster, 'air_temp'):
             return sr900.HeatControl()
         return sr700.PID(*getattr(self.roaster, 'gains', roasters.SR700_GAINS),
@@ -181,6 +215,9 @@ class RoastTab(QtWidgets.QWidget):
                 cooling = False
             if state in ('roasting', 'cooling'):
                 cooling = state == 'cooling'
+            if self.manual():
+                steps, cooling = [dict(cooling=True, fanSpeed=9,
+                                       sectionTime=COOL_SECONDS)], False
             # A step lasts a second longer than it says: the timers count
             # down to 0, and go on a second later.
             ahead = [(self.roaster.time_remaining + 1 if ends_later else
@@ -209,7 +246,7 @@ class RoastTab(QtWidgets.QWidget):
             began = self.roaster.total_time if state == 'roasting' else 0
             total += ', DROP AT ' + customqtwidgets.clock(
                 began + sum(seconds for seconds, _ in heat))
-        self.targetTempTitle.setText(target)
+        self.targetTempTitle.setText('MANUAL HEAT' if self.manual() else target)
         self.totalTimeTitle.setText(total)
 
     def keep_session(self):
@@ -217,8 +254,12 @@ class RoastTab(QtWidgets.QWidget):
         state = self.roaster.get_roaster_state()
         if state not in ('roasting', 'cooling'):
             return
+        step = self.recipes.get_current_step_number()
+        if self.manual() and self.recipes.check_recipe_loaded():
+            # The time left is that of all the heat: only cool after it.
+            step = max(0, self.recipes.get_num_recipe_sections() - 2)
         store.write_session(dict(
-            state=state, step=self.recipes.get_current_step_number(),
+            state=state, step=step,
             recipe=self.recipes.get_current_recipe(),
             remaining=self.roaster.time_remaining,
             target=self.roaster.target_temp, fan=self.roaster.fan_speed,
@@ -301,7 +342,7 @@ class RoastTab(QtWidgets.QWidget):
             self.roaster.current_temp, self.roaster.target_temp,
             graph.built_in_ror, self.heat_level(),
             self.roaster.get_roaster_state() == 'roasting',
-            graph.score.result())
+            graph.score.result(), self.manual())
 
     def follow_roast_state(self):
         """Mark the end of the heat, and save the roast when it is over."""
@@ -310,6 +351,7 @@ class RoastTab(QtWidgets.QWidget):
         if state == before:
             return
         self.awake.keep(state in ('roasting', 'cooling'))
+        self.coolKey.setEnabled(state in ('roasting', 'cooling'))
         events = self.graphWidget.events
         if state == 'roasting':
             self.alarms.heat_starts()
@@ -321,6 +363,8 @@ class RoastTab(QtWidgets.QWidget):
             self.graphWidget.mark('DROP')
         elif state == 'roasting' and 'DROP' in events:
             self.graphWidget.mark('DROP')       # it went on after all
+        if before == 'roasting' and self.manual_shown:
+            self.set_manual(False)
         if state not in ('roasting', 'cooling'):
             self.graphWidget.autosave()
             self.save_first_guess()
@@ -338,6 +382,11 @@ class RoastTab(QtWidgets.QWidget):
         except Exception:       # the roast itself is saved
             logging.exception('no 3D page')
 
+    def cool_by_key(self):
+        # Again while it cools: nothing, that would begin the 3 minutes anew.
+        if self.roaster.get_roaster_state() == 'roasting':
+            self.cool_beans()
+
     def cool_from_phone(self):
         if self.roaster.get_roaster_state() == 'roasting':
             self.cool_beans()
@@ -350,11 +399,34 @@ class RoastTab(QtWidgets.QWidget):
                 self.follow_first_crack(marked)
             except Exception:       # the roast goes on as it was planned
                 logging.exception('the rest could not be planned')
+            if (marked and self.cools_at() is not None and
+                    self.roaster.get_roaster_state() == 'roasting'):
+                self.say('Cools at %s, %s after first crack' % tuple(
+                    customqtwidgets.clock(s) for s in (
+                        self.cools_at(), self.alarms.cools_after_crack())))
+
+    def cools_at(self):
+        """The second at which an alarm ends the heat after first crack."""
+        after = self.alarms.cools_after_crack()
+        crack = self.graphWidget.events.get('1C START')
+        if crack is None or after is None or after > self.LONGEST_AFTER_CRACK:
+            return None
+        return crack + after
+
+    def heat_until_alarm(self):
+        """The recipe does not cool before the alarm that comes some time after
+        first crack. Should the alarm fail, it does two seconds later."""
+        at, graph = self.cools_at(), self.graphWidget
+        if at is not None and graph.graphXValueList:
+            left = at - graph.graphXValueList[-1]
+            if left > 0:
+                self.recipes.heat_at_least(int(left) + 2)
 
     def follow_first_crack(self, marked):
         """A first guess: plan the rest from where first crack is."""
         if (not self.recipes.check_recipe_loaded() or
-                self.roaster.get_roaster_state() != 'roasting'):
+                self.roaster.get_roaster_state() != 'roasting' or
+                self.manual()):
             return
         recipe = self.recipes.get_current_recipe()
         level = recipe.get('firstGuess')
@@ -420,6 +492,8 @@ class RoastTab(QtWidgets.QWidget):
 
     def update_data(self):
         self.follow_roast_state()
+        self.follow_manual()
+        self.heat_until_alarm()
         self.remember_heat()
         if self._session and (self._last_state != 'cooling' or
                               time.monotonic() > self._offer_ends):
@@ -531,7 +605,9 @@ class RoastTab(QtWidgets.QWidget):
         self.status = vector.Status()
         self.status.setToolTip(
             'By the built-in sensor, which the target is meant for. The time '
-            'follows from the present rate of rise.')
+            'follows from the present rate of rise. Click HEAT to draw heat '
+            'and fan in the graph.')
+        self.status.heatClicked = self.graphWidget.toggle_levels
         rightPane.addWidget(self.status, 1)
 
         return rightPane
@@ -642,6 +718,7 @@ class RoastTab(QtWidgets.QWidget):
         # Create cool button.
         self.coolButton = QtWidgets.QPushButton("COOL")
         self.coolButton.clicked.connect(self.cool_beans)
+        self.coolButton.setToolTip('Or press the space bar during a roast')
         buttonPanel.addWidget(self.coolButton, 0, 1)
 
         # Create stop roast button.
@@ -656,7 +733,17 @@ class RoastTab(QtWidgets.QWidget):
             '30 seconds more of this step. In the first minute of cooling: '
             'back to the last heat for 30 seconds.')
         self.moreButton.clicked.connect(self.more_heat)
-        buttonPanel.addWidget(self.moreButton, 1, 0, 1, 2)
+        buttonPanel.addWidget(self.moreButton, 1, 0)
+
+        self.manualButton = QtWidgets.QPushButton("MANUAL")
+        self.manualButton.setObjectName("smallButton")
+        self.manualButton.setCheckable(True)
+        self.manualButton.setToolTip(
+            'Set the heat yourself, with HEAT LEVEL and FAN SPEED. The recipe '
+            'waits. It cools when the time is up. Press again to go on with '
+            'the recipe, from the present temperature.')
+        self.manualButton.clicked.connect(self.set_manual)
+        buttonPanel.addWidget(self.manualButton, 1, 1)
 
         # How much green coffee goes in. The lowest value: not entered.
         self.green = QtWidgets.QDoubleSpinBox()
@@ -678,6 +765,80 @@ class RoastTab(QtWidgets.QWidget):
         buttonPanel.addWidget(self.green, 1, 2)
 
         return buttonPanel
+
+    # -- heat by hand ---------------------------------------------------------
+
+    def manual(self):
+        return bool(self.recipes.manual.value)
+
+    def set_manual(self, on):
+        if on and self.roaster.get_roaster_state() == 'cooling':
+            on = False
+        if on and not self.manual():
+            state = self.roaster.get_roaster_state()
+            level = (self.heat_level() if state == 'roasting' else None)
+            level = self.MANUAL_LEVEL if level is None else level
+            seconds = self.MANUAL_TIME
+            if self.recipes.check_recipe_loaded():
+                now = self.recipes.get_current_step_number()
+                seconds = self.roaster.time_remaining + sum(
+                    s['sectionTime'] + 1 for s in
+                    self.recipes.get_current_recipe()['steps'][now + 1:]
+                    if not s.get('cooling'))
+            elif state == 'roasting':
+                seconds = self.roaster.time_remaining
+            self.recipes.start_manual(level, seconds)
+            self.show_heat(level)
+        elif not on:
+            self.recipes.end_manual(self.latest_temp())
+        self.show_manual()
+        self.update_controllers()
+        self.show_plan()
+
+    def show_manual(self):
+        on = self.manual_shown = self.manual()
+        self.manualButton.setChecked(on)
+        for widget in (self.tempTitle, self.tempSlider, self.tempSpinBox):
+            widget.setVisible(not on)
+        for widget in (self.heatTitle, self.heatSlider, self.heatSpinBox):
+            widget.setVisible(on)
+        self.graphWidget.use_control(self.heatSlider.value() if on else None)
+
+    def show_heat(self, level):
+        with signals_blocked(self.heatSlider, self.heatSpinBox):
+            self.heatSlider.setValue(level)
+            self.heatSpinBox.setValue(level)
+
+    def set_heat(self, level):
+        self.show_heat(level)
+        if self.manual():
+            self.targetTempLabel.setText('%d/8' % level)
+            self.roaster.manual_level = level
+            self.graphWidget.use_control(level)
+
+    def latest_temp(self):
+        """Of the control's sensor, over 10 seconds: it swings."""
+        latest = [t for t in self.graphWidget.builtInValueList[-10:]
+                  if t is not None]
+        return sum(latest) / len(latest) if latest else None
+
+    def follow_manual(self):
+        if self.manual() != self.manual_shown:      # COOL, or the time is up
+            self.show_manual()
+        if not self.manual():
+            self.show_heat(self.heat_level() or 0)
+            return
+        if self.roaster.get_roaster_state() != 'roasting':
+            return
+        self.graphWidget.notes['manual'] = True
+        temp = self.latest_temp()
+        if temp is not None:
+            # What the thermostat holds if it takes over.
+            self.roaster.target_temp = min(550, max(150, int(
+                round(temp / 5.0) * 5)))
+        if self.heatSlider.value() and self.heat_level() == 0 and (
+                temp or 0) > 470:
+            self.say('Too hot: the heat is off until it is cooler.')
 
     def ounces(self):
         """Of green coffee, or None if it was not entered."""
@@ -735,8 +896,8 @@ class RoastTab(QtWidgets.QWidget):
         sliderPanel.setColumnStretch(0, 3)
 
         # Create temperature slider label.
-        tempSliderLabel = QtWidgets.QLabel("TARGET TEMP")
-        sliderPanel.addWidget(tempSliderLabel, 0, 0)
+        self.tempTitle = QtWidgets.QLabel("TARGET TEMP")
+        sliderPanel.addWidget(self.tempTitle, 0, 0)
 
         # Create temperature slider.
         self.tempSlider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
@@ -797,6 +958,25 @@ class RoastTab(QtWidgets.QWidget):
         self.fanSpeedSpinBox.valueChanged.connect(self.update_fan_spin_box)
         sliderPanel.addWidget(self.fanSpeedSpinBox, 5, 1)
 
+        # In manual, in the place of the target.
+        self.heatTitle = QtWidgets.QLabel("HEAT LEVEL")
+        sliderPanel.addWidget(self.heatTitle, 0, 0)
+        self.heatSlider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.heatSlider.setRange(0, 8)
+        self.heatSlider.setPageStep(1)
+        self.heatSlider.valueChanged.connect(self.set_heat)
+        sliderPanel.addWidget(self.heatSlider, 1, 0)
+        self.heatSpinBox = QtWidgets.QSpinBox()
+        self.heatSpinBox.setObjectName("miniSpinBox")
+        self.heatSpinBox.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.heatSpinBox.setRange(0, 8)
+        self.heatSpinBox.setAlignment(QtCore.Qt.AlignCenter)
+        self.heatSpinBox.setAttribute(QtCore.Qt.WA_MacShowFocusRect, 0)
+        self.heatSpinBox.valueChanged.connect(self.set_heat)
+        sliderPanel.addWidget(self.heatSpinBox, 1, 1)
+        for widget in (self.heatTitle, self.heatSlider, self.heatSpinBox):
+            widget.hide()
+
         return sliderPanel
 
     def create_info_box(self, labelText, objectName, valueLabel):
@@ -816,7 +996,9 @@ class RoastTab(QtWidgets.QWidget):
 
     def update_target_temp(self):
         target_temp = self.roaster.target_temp
-        self.targetTempLabel.setText(str(target_temp))
+        self.targetTempLabel.setText(
+            '%d/8' % self.heatSlider.value() if self.manual() else
+            str(target_temp))
         with signals_blocked(self.tempSlider, self.tempSpinBox):
             self.tempSlider.setValue(target_temp)
             self.tempSpinBox.setValue(target_temp)
@@ -924,6 +1106,9 @@ class RoastTab(QtWidgets.QWidget):
         self.roaster.total_time = 0
         self.update_total_time()
 
+        if self.manual():
+            self.recipes.end_manual()
+            self.show_manual()
         # Clear roast graph.
         self._heat = self._climb = None
         self.graphWidget.clear_graph()
@@ -935,6 +1120,9 @@ class RoastTab(QtWidgets.QWidget):
         self.alarmButton.hide()
 
     def load_recipe_into_roast_tab(self):
+        if self.manual():
+            self.recipes.end_manual()
+            self.show_manual()
         self.recipes.set_batch(self.ounces())
         self.recipes.load_current_section()
         self.graphWidget.set_recipe(
@@ -1000,8 +1188,8 @@ class RoastTab(QtWidgets.QWidget):
                 QtWidgets.QMessageBox.StandardButton.Yes):
             return
         # With no time left it would stop again within two seconds.
-        if (self.roaster.time_remaining < 1 and
-                not self.recipes.check_recipe_loaded()):
+        if (self.roaster.time_remaining < 1 and (self.manual() or
+                not self.recipes.check_recipe_loaded())):
             self.roaster.time_remaining = self.TIME_WITHOUT_RECIPE
             self.update_section_time()
         self.roaster.roast()

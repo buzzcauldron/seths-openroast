@@ -2,6 +2,23 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0-beta.7] - Unreleased
+
+### Added
+- **MANUAL**: set the heat (0 to 8) and the fan yourself. The recipe waits, and goes on
+  from the present temperature when you press it again. It cools when the time is up,
+  and the heat goes off above 520 °F (SR700) or 480 °F in the beans (SR900).
+- Click **DRY / BROWN / DEV** under the graph to shade drying and browning, by your
+  own marks.
+- Click **HEAT** at the lower right to draw heat and fan along the bottom of the graph,
+  from 0 to 9. The heat of a recipe is averaged over about 20 seconds.
+- The space bar cools during a roast, while Openroast is the front window and no dialog
+  is open.
+
+### Changed
+- With an alarm that cools up to 4:00 after 1C START, the end of the recipe waits for
+  it. Without the mark the recipe ends as planned.
+
 ## [2.1.0-beta.6] - 2026-12-28
 
 ### Added

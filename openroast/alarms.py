@@ -84,6 +84,11 @@ class Alarms(object):
             self._last_temp = temp
         return due
 
+    def cools_after_crack(self):
+        """Seconds from 1C START to the first alarm that cools, or None."""
+        return min((a.value for a in self.rules
+                    if a.when == '1C START' and a.action == COOL), default=None)
+
     def load(self):
         self.rules = []
         for item in store.read_json(store.alarms_path(), list):

@@ -22,6 +22,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from openroast import analysis
 from openroast import projection
+from openroast import roasters
 from openroast import store
 from openroast import utils
 from openroast.views.graph3d import Roast3D
@@ -47,6 +48,7 @@ class RoastGraphWidget():
     The series differ in weight and dashes. Only the projected line has a color.
     """
     AUTOSAVE_SAMPLES = 60       # shorter roasts are not kept
+    LEVELS_HIGH = 0.2           # of the graph, for heat and fan at 9
     EARLIER_ROASTS = 4          # in the 3D view
     VIEWS = ('STANDARD', 'DETAIL', '3D')
 
@@ -67,6 +69,7 @@ class RoastGraphWidget():
         # Set by the owner: a new heat control like the roaster's, and what
         # earlier roasts of a bean showed.
         self.new_control = None
+        self.manual = False             # the heat is set by hand
         self.roaster = None
         self.learned = None
         self.learning = None            # tells if they may be used
@@ -116,6 +119,9 @@ class RoastGraphWidget():
         self.graphCanvas = FigureCanvas(self.graphFigure)
         self.phaseLabel = QtWidgets.QLabel()
         self.phaseLabel.setObjectName("phases")
+        self.phaseLabel.setToolTip('Click to shade drying and browning')
+        self.phaseLabel.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.phaseLabel.mousePressEvent = lambda _event: self.toggle_zones()
         self.readoutLabel = QtWidgets.QLabel()
         self._build_axes()
 
@@ -177,6 +183,11 @@ class RoastGraphWidget():
             linestyle=(0, (4, 3)))
         self.airLine, = ax.plot([], [], color=WHITE, linewidth=0.8)
         self.tempLine, = ax.plot([], [], color=WHITE, linewidth=1.6)
+        # Heat and fan, 0 to 9, along the bottom of the graph.
+        self.heatLine, self.fanLine = (ax.plot(
+            [], [], color=LIGHT, linewidth=1.1, linestyle=style, zorder=1.8,
+            drawstyle='steps-post', transform=ax.get_xaxis_transform())[0]
+            for style in ('-', (0, (1, 2))))
         self.projectedLine, = ax.plot([], [], color=PASTEL, linewidth=1.6,
             zorder=1.9)
         # a sight on the latest reading
@@ -220,15 +231,21 @@ class RoastGraphWidget():
             (self.targetLine, 'TARGET', detail and self.plan),
             (self.projectedLine, 'PROJECTED', detail and
              len(self.projectedLine.get_xdata())),
-            (self.referenceLine, 'REF', self.reference)) if there]
+            (self.referenceLine, 'REF', self.reference),
+            (self.heatLine, 'HEAT', self._levels_shown()),
+            (self.fanLine, 'FAN', self._levels_shown())) if there]
         old = self.graphAxes.get_legend()
         if old and [t.get_text() for t in old.get_texts()] == [
                 name for _, name in entries]:
             return
         self.graphAxes.legend(*zip(*entries), loc='lower right',
-            bbox_to_anchor=(1, 1), ncols=5, frameon=False, borderaxespad=0,
+            bbox_to_anchor=(1, 1), ncols=7, frameon=False, borderaxespad=0,
             borderpad=0.1, columnspacing=0.8, handlelength=1.3, handletextpad=0.3,
             fontsize=10, labelcolor=WHITE)
+
+    def _levels_shown(self):
+        return (self.view == 'DETAIL' and roasters.levels() and
+                bool(self.graphXValueList))
 
     def _has_air(self):
         return any(t == t for t in self.airValueList)
@@ -310,7 +327,8 @@ class RoastGraphWidget():
         """The target line: all of the recipe, from the beginning."""
         x, y, start = [], [], 0
         for end, target in self.plan:
-            value = NAN if target is None else target
+            value = NAN if target is None or self.manual and (
+                end > (self.graphXValueList or [0])[-1]) else target
             x += [start, end]
             y += [value, value]
             start = end
@@ -393,6 +411,7 @@ class RoastGraphWidget():
             mark.set_data(x[-1:], self.graphYValueList[-1:])
         self.airLine.set_data(x, even(self.airValueList))
         self.rorLine.set_data(x, even(self.rorValueList, 12))
+        self._draw_levels()
         ref_x, ref_y = self._aligned_reference() if self.reference else ([], [])
         self.referenceLine.set_data(ref_x, even(ref_y))
 
@@ -496,6 +515,15 @@ class RoastGraphWidget():
             self._model = self._projected_for = None
             self.graph_draw()
 
+    def use_control(self, level=None):
+        """The heat is set by hand, or by the roaster's control again."""
+        self.manual = level is not None
+        if self._model is not None and self.new_control:
+            self._model.use(self.new_control() if level is None else
+                            projection.Held(level))
+        self._projected_for = None
+        self.graph_draw()
+
     def set_length(self, seconds):
         """Make room for a recipe of that length."""
         self.length = max(analysis.LENGTH, -(-seconds // 60) * 60)
@@ -508,6 +536,26 @@ class RoastGraphWidget():
         if self.plan and self.plan[-1][0] > self.length + 30:
             ends = ends + [self.plan[-1][0]]        # made longer by hand
         return analysis.axis_end(self.length, ends, 120)
+
+    def toggle_levels(self):
+        roasters.save_levels(not roasters.levels())
+        self.graph_draw()
+
+    def _draw_levels(self):
+        for line, values, reach in (
+                # The thermostat changes the heat every two seconds.
+                (self.heatLine, self.heatValueList,
+                 2 if self.notes.get('manual') else 10),
+                (self.fanLine, self.fanValueList, 0)):
+            shown = self._levels_shown()
+            line.set_data(self.graphXValueList if shown else [], [
+                v / 9.0 * self.LEVELS_HIGH for v in analysis.even(
+                    [NAN if v is None else v for v in values], reach)]
+                if shown else [])
+
+    def toggle_zones(self):
+        roasters.save_zones(not roasters.zones())
+        self.graph_draw()
 
     def _draw_events(self):
         for artist in self._marks:
@@ -533,11 +581,17 @@ class RoastGraphWidget():
                 textcoords='offset points', rotation=90,
                 ha='right' if left else 'left', va='top' if above else 'bottom',
                 fontsize=10, color=WHITE, annotation_clip=True))
+        if self.graphXValueList and roasters.zones():
+            for (_, begin, end), alpha in zip(analysis.zones(
+                    self.events, self.graphXValueList[-1]), (0.05, 0.11)):
+                self._marks.append(self.graphAxes.axvspan(
+                    begin, end, color=WHITE, alpha=alpha, linewidth=0))
         crack = self.events.get('1C START')
         if crack is not None and self.graphXValueList:
             end = self.events.get('DROP', self.graphXValueList[-1])
             self._marks.append(self.graphAxes.axvspan(
-                crack, end, color=WHITE, alpha=0.12, linewidth=0))
+                crack, end, color=WHITE, linewidth=0,
+                alpha=0.19 if roasters.zones() else 0.12))
 
     def _value(self, values, seconds):
         """The value at a time; samples are one second apart, from 1."""

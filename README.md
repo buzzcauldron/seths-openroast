@@ -180,6 +180,17 @@ then one step stronger for each ounce more than the recipe was made for (4 oz un
 it says so), and weaker for less. That is a rule of thumb: watch that all beans move.
 With an extension tube, choose **Extension Tube on the SR700** in the Roaster menu.
 
+During a roast the **space bar** cools, while Openroast is the front window and no
+dialog is open.
+
+To cool a set time after first crack, whenever that comes, add an alarm: `1C START`,
+`2:15`, `COOL`. The recipe then does not end before it. Press **1C START** at the
+first cracks; without the mark the recipe ends as planned.
+
+**MANUAL** lets you set the heat (0 to 8) and the fan yourself, and the recipe waits.
+Press it again to go on with the recipe from the present temperature. It cools when
+the time is up; +0:30 adds more. On the SR700 the heat goes off at 520 °F.
+
 For a bean you do not know, choose **First guess**. It climbs until you press
 **1C START** at the first cracks, plans the rest from there, and saves the roast as
 a recipe. Without a mark it cools after 500 °F.

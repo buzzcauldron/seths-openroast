@@ -11,6 +11,7 @@ import ctypes
 # How long the COOL button cools, as in the first versions of Openroast.
 COOL_SECONDS = 180
 LONGEST_STEP = 900
+MANUAL_LEAST = 180      # seconds that heat by hand begins with, at least
 USUAL_BATCH = 4.0       # ounces that a recipe is for, unless it says so
 
 
@@ -84,6 +85,8 @@ class Recipe(object):
 
         # Tells if a recipe has been loaded
         self.recipeLoaded = sharedctypes.Value('i', 0)  # boolean
+        # The heat is set by hand: the recipe waits
+        self.manual = sharedctypes.Value('i', 0)
 
         # we are not storing this object in a process-safe manner,
         # but its members are process-safe (make sure you only use
@@ -215,12 +218,57 @@ class Recipe(object):
                 self.roaster.cool()
                 self.roaster.time_remaining = COOL_SECONDS
 
+    def start_manual(self, level, seconds):
+        """Heat by hand. When the time is up it cools."""
+        with self._step_lock:
+            self.manual.value = 1
+            self.roaster.manual_level = level
+            self.roaster.time_remaining = min(
+                LONGEST_STEP, max(MANUAL_LEAST, seconds))
+
+    def end_manual(self, temp=None):
+        """Back to the thermostat. In a roast the recipe goes on with the first
+        step that is as hot as temp."""
+        with self._step_lock:
+            if not self.manual.value:
+                return
+            self.manual.value = 0
+            self.roaster.manual_level = None
+            if not self.check_recipe_loaded():
+                return
+            if self.roaster.get_roaster_state() == 'roasting':
+                steps = self._recipe()['steps']
+                heat = [i for i, s in enumerate(steps) if not s.get('cooling')
+                        and i >= self.currentRecipeStep.value]
+                if heat:
+                    self.currentRecipeStep.value = next(
+                        (i for i in heat if temp is not None and
+                         (steps[i].get('targetTemp') or 150) >= temp), heat[-1])
+                    self.load_current_section()
+            elif (self.roaster.get_roaster_state() == 'idle' and
+                    self.currentRecipeStep.value == 0):
+                # Not a later step, that would start the heat again after STOP.
+                self.load_current_section()
+
     def more_time(self, seconds):
         """Make the present step longer, while roasting."""
         with self._step_lock:
             if self.roaster.get_roaster_state() == 'roasting':
                 self.roaster.time_remaining = min(
                     LONGEST_STEP, self.roaster.time_remaining + seconds)
+
+    def heat_at_least(self, seconds):
+        """Do not let the end of the recipe cool before that."""
+        with self._step_lock:
+            if self.roaster.get_roaster_state() != 'roasting':
+                return
+            if self.check_recipe_loaded() and not self.manual.value:
+                steps = self._recipe()['steps']
+                after = steps[self.currentRecipeStep.value + 1:]
+                if any(not s.get('cooling') for s in after):
+                    return
+            if self.roaster.time_remaining < seconds:
+                self.roaster.time_remaining = seconds
 
     def heat_again(self, step, target, fan, seconds):
         """Go back from the cooling to the end of the heat."""
@@ -264,12 +312,20 @@ class Recipe(object):
         with self._step_lock:
             if self.check_recipe_loaded():
                 self.currentRecipeStep.value = self.get_num_recipe_sections() - 1
+            self.manual.value = 0
+            self.roaster.manual_level = None
             self.roaster.time_remaining = COOL_SECONDS
             self.roaster.cool()
             self.roaster.target_temp = 150
             self.roaster.fan_speed = 9
 
     def _move_to_next_section(self):
+        if self.manual.value and self.roaster.get_roaster_state() == 'roasting':
+            # Also called for a time that was up just before it was changed.
+            if self.roaster.time_remaining < 2:
+                self.cool_beans()
+                self.app.roasttab_flag_update_controllers()
+            return
         if self.check_recipe_loaded():
             if(
                 (self.currentRecipeStep.value + 1) >=

@@ -113,6 +113,24 @@ class SR700(unittest.TestCase):
         self.assertEqual((last.state, last.heat, last.fan, last.minutes),
                          (COOLING, 0, 9, 3.0))
 
+    def test_heat_by_hand(self):
+        self.start()
+        self.r.manual_level = 3
+        self.wait(lambda: self.r.heater_level == 3, 5, 'not by hand')
+        self.r.manual_level = 0
+        self.wait(lambda: self.r.heater_level == 0, 5, 'not off')
+        self.r.manual_level = 8
+        self.wait(lambda: self.r.heater_level == 8, 5, 'not full')
+        self.port.temp.value = sr700.MANUAL_LIMIT + 5
+        self.wait(lambda: self.r.heater_level == 0, 6, 'on although too hot')
+        self.port.temp.value = 300
+        self.wait(lambda: self.r.heater_level == 8, 6, 'stays off')
+        with self.assertRaises(sr700.RoasterValueError):
+            self.r.manual_level = 9
+        self.r.cool()
+        time.sleep(1)
+        self.assertEqual(self.port.last().heat, 0)
+
     def test_new_gains_wait_for_the_next_roast(self):
         """200 degrees and a target of 450: full heat with the usual gains."""
         self.start()

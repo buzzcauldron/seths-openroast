@@ -51,6 +51,8 @@ class FakeRoaster(object):
         self.current_temp = self.target_temp = 150
         self.fan_speed = 1
         self.time_remaining = self.total_time = 0
+        self.manual_level = None
+        self.heater_level = 0
 
     def get_roaster_state(self):
         return self.state

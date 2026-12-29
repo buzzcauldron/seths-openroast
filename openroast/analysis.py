@@ -166,6 +166,24 @@ def same_plan(a, b, now, slack=5):
 EVENTS = ('CHARGE', 'DRY END', '1C START', '1C END', '2C START', 'DROP')
 
 
+def zones(events, now):
+    """[(name, begin, end)] of drying and browning as far as they are known:
+    the one under way lasts until now."""
+    end = events.get('DROP', now)
+    limits = [events.get('CHARGE', 0), events.get('DRY END'),
+              events.get('1C START')]
+    if limits[1] is None and limits[2] is not None:
+        return []                       # nobody knows where drying ended
+    result = []
+    for name, a, b in zip(('DRY', 'BROWN'), limits, limits[1:]):
+        if a is None:
+            break
+        b = end if b is None else b
+        if a < b:
+            result.append((name, a, b))
+    return result
+
+
 def phases(events, now):
     """Return [(name, seconds, percent)] for drying, browning, development.
 

@@ -225,6 +225,7 @@ class SR900(object):
     # Heat is cut when a sensor reads outside this range (deg F).
     SENSOR_MIN = 20
     SENSOR_MAX = 575
+    MANUAL_LIMIT = 480      # of the beans; heat set by hand is off from here
     STATUS_TIMEOUT = 8
     STOP_RETRY = COOL_MINUTES * 60 + 30
 
@@ -240,6 +241,7 @@ class SR900(object):
         self._state = 'idle'
         self._fan_speed = 1
         self._target_temp = 150
+        self.manual_level = None        # heat 0 to 8 by hand
         self._time_remaining = 0
         self._total_time = 0
 
@@ -627,7 +629,11 @@ class SR900(object):
         if not self._plausible(bean, air) or air > self.SENSOR_MAX:
             log.warning('SR900 heat cut, sensors read %s and %s', bean, air)
             return 0
-        return self._heat_control.update(bean, self._target_temp)
+        automatic = self._heat_control.update(bean, self._target_temp)
+        manual = self.manual_level
+        if manual is None:
+            return automatic
+        return manual if bean < self.MANUAL_LIMIT else 0
 
     # -- sending --------------------------------------------------------------
 
