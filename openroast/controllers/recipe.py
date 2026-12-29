@@ -11,6 +11,27 @@ import ctypes
 # How long the COOL button cools, as in the first versions of Openroast.
 COOL_SECONDS = 180
 LONGEST_STEP = 900
+USUAL_BATCH = 4.0       # ounces that a recipe is for, unless it says so
+
+
+def fit_batch(recipe, ounces):
+    """The recipe with the fan for this weight of green coffee: a step more for
+    each ounce more. Heat and time stay, there is no good rule for them.
+    ounces: None for the recipe as it was."""
+    recipe = json.loads(json.dumps(recipe))
+    made_for = recipe.get('batchOz')
+    if type(made_for) not in (int, float) or not 1 <= made_for <= 16:
+        made_for = USUAL_BATCH
+    more = 0 if ounces is None else int(round(ounces - made_for))
+    recipe.pop('ounces', None)
+    if ounces is not None:
+        recipe['ounces'] = ounces
+    for step in recipe['steps']:
+        fan = step.pop('recipeFan', step['fanSpeed'])
+        step['fanSpeed'] = fan
+        if ounces is not None and not step.get('cooling'):
+            step.update(recipeFan=fan, fanSpeed=min(9, max(1, fan + more)))
+    return recipe
 
 
 class RecipeError(ValueError):
@@ -211,6 +232,12 @@ class Recipe(object):
             self.roaster.time_remaining = seconds
             self.roaster.roast()
 
+    def set_batch(self, ounces):
+        """Fit the fan to the batch. In a roast, from the next step on."""
+        with self._step_lock:
+            if self.check_recipe_loaded():
+                self.load_recipe_json(fit_batch(self._recipe(), ounces))
+
     def replace_rest(self, steps):
         """Go on with these steps at once, in the middle of a roast. Returns if
         it did. What was roasted so far stays as it was."""
@@ -223,7 +250,7 @@ class Recipe(object):
             present['sectionTime'] = max(
                 0, present['sectionTime'] - self.roaster.time_remaining)
             recipe['steps'] = recipe['steps'][:now + 1] + list(steps)
-            self.load_recipe_json(recipe)
+            self.load_recipe_json(fit_batch(recipe, recipe.get('ounces')))
             self.currentRecipeStep.value = now + 1
             self.load_current_section()
             return True

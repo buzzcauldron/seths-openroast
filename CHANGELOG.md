@@ -2,6 +2,22 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0-beta.6] - 2026-12-28
+
+### Added
+- Green coffee in ounces, next to +0:30. The fan of the recipe is one step stronger
+  for each ounce more than the recipe was made for, and weaker for less. Heat and
+  time stay. The weight goes into the roast notes.
+- A warning before roasting more than 5 oz in an SR700, or 7 oz with **Extension
+  Tube on the SR700** in the Roaster menu. The tube is noted with each roast.
+
+### Changed
+- First guess heats longer after first crack: 1:30 for City, 2:30 for City+, 3:00 for
+  Full City and 3:30 for Full City+. Published SR700 roasts take about 3:10.
+
+### Fixed
+- The tests no longer use the roasts folder of the user.
+
 ## [2.1.0-beta.5] - 2026-12-28
 
 ### Safety

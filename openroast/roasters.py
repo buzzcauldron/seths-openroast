@@ -103,6 +103,17 @@ def save_learning(on):
     settings.sync()
 
 
+def extension_tube():
+    """Is there an extension tube on the SR700?"""
+    return _settings().value('extensionTube') in (True, 'true')
+
+
+def save_extension_tube(on):
+    settings = _settings()
+    settings.setValue('extensionTube', bool(on))
+    settings.sync()
+
+
 def phone_settings():
     """(on, secret or None)"""
     value = _settings().value

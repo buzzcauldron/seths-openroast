@@ -43,6 +43,10 @@ class RoastTab(QtWidgets.QWidget):
     MORE = 30               # seconds that the button adds
     HEAT_AGAIN = 60         # seconds in which a roast that cools can go on
 
+    MOST_GREEN = 5.0        # ounces that an SR700 is made for
+    MOST_WITH_TUBE = 7.0    # what its user roasted, there is no official limit
+    OUNCE = 28.35           # grams
+
     CONTINUE = 120          # seconds in which a roast can be continued
 
     def __init__(self, roaster, recipes):
@@ -226,6 +230,9 @@ class RoastTab(QtWidgets.QWidget):
         try:
             if session['recipe']:
                 self.recipes.load_recipe_json(session['recipe'])
+                with signals_blocked(self.green):
+                    self.green.setValue(session['recipe'].get('ounces') or
+                                        self.green.minimum())
                 # nothing comes after the cooling
                 self.recipes.currentRecipeStep.value = (
                     self.recipes.get_num_recipe_sections() - 1)
@@ -306,6 +313,10 @@ class RoastTab(QtWidgets.QWidget):
         events = self.graphWidget.events
         if state == 'roasting':
             self.alarms.heat_starts()
+            self.note_green()
+            if (roasters.extension_tube() and
+                    self.graphWidget.roaster == 'SR700'):
+                self.graphWidget.notes['tube'] = True
         if before == 'roasting' and 'DROP' not in events:
             self.graphWidget.mark('DROP')
         elif state == 'roasting' and 'DROP' in events:
@@ -391,7 +402,8 @@ class RoastTab(QtWidgets.QWidget):
         name = recipe['roastName'].replace('first guess', 'my ' + level)
         try:
             made = suggest.from_roast(name, level, graph.targetValueList[:end],
-                                      graph.fanValueList[:end])
+                                      graph.fanValueList[:end],
+                                      recipe.get('ounces'))
             validate_recipe(made)
             store.save_recipe(made)
         except (OSError, ValueError, KeyError):
@@ -644,9 +656,60 @@ class RoastTab(QtWidgets.QWidget):
             '30 seconds more of this step. In the first minute of cooling: '
             'back to the last heat for 30 seconds.')
         self.moreButton.clicked.connect(self.more_heat)
-        buttonPanel.addWidget(self.moreButton, 1, 0, 1, 3)
+        buttonPanel.addWidget(self.moreButton, 1, 0, 1, 2)
+
+        # How much green coffee goes in. The lowest value: not entered.
+        self.green = QtWidgets.QDoubleSpinBox()
+        self.green.setObjectName("greenSpinBox")
+        self.green.setRange(1.5, 9)
+        self.green.setSingleStep(0.5)
+        self.green.setDecimals(1)
+        self.green.setSuffix(' OZ')
+        self.green.setSpecialValueText('GREEN OZ')
+        self.green.setAlignment(QtCore.Qt.AlignCenter)
+        self.green.setKeyboardTracking(False)
+        self.green.setAttribute(QtCore.Qt.WA_MacShowFocusRect, 0)
+        self.green.setToolTip(
+            'Green coffee for this roast. The fan of the recipe is one step '
+            'stronger for each ounce more than it was made for, and weaker '
+            'for less. Heat and time stay. During a roast it changes from the '
+            'next step on. The weight goes into the notes.')
+        self.green.valueChanged.connect(self.set_green)
+        buttonPanel.addWidget(self.green, 1, 2)
 
         return buttonPanel
+
+    def ounces(self):
+        """Of green coffee, or None if it was not entered."""
+        value = self.green.value()
+        return value if value > self.green.minimum() else None
+
+    def set_green(self, _value=None):
+        ounces = self.ounces()
+        self.recipes.set_batch(ounces)
+        self.graphWidget.notes.pop('green', None)
+        self.note_green()
+        if (self.recipes.check_recipe_loaded() and
+                not self.check_roaster_status()):
+            self.roaster.fan_speed = self.recipes.get_current_fan_speed()
+            self.update_fan_info()
+        self.show_plan()
+        if self.too_much():
+            self.say('%g oz is a lot, the most is %g oz.' % (
+                ounces, self.most_green()))
+
+    def note_green(self):
+        if self.ounces() is not None:
+            self.graphWidget.notes.setdefault(
+                'green', '%.0f' % (self.ounces() * self.OUNCE))
+
+    def most_green(self):
+        return (self.MOST_WITH_TUBE if roasters.extension_tube() else
+                self.MOST_GREEN)
+
+    def too_much(self):
+        return (self.graphWidget.roaster == 'SR700' and
+                (self.ounces() or 0) > self.most_green())
 
     def create_event_panel(self):
         """Buttons to mark what happens to the beans."""
@@ -872,6 +935,7 @@ class RoastTab(QtWidgets.QWidget):
         self.alarmButton.hide()
 
     def load_recipe_into_roast_tab(self):
+        self.recipes.set_batch(self.ounces())
         self.recipes.load_current_section()
         self.graphWidget.set_recipe(
             self.recipes.get_current_recipe().get('roastName'))
@@ -921,6 +985,19 @@ class RoastTab(QtWidgets.QWidget):
                     self, 'Cooling', 'The beans are cooling, and there is no '
                     'target. Set a target temperature to heat them again, or '
                     'wait for the end of the cooling.')
+            return
+        if (self.too_much() and not self.check_roaster_status() and
+                QtWidgets.QMessageBox.warning(
+                    self, 'Large batch', '%g oz is more than %g oz, the most for '
+                    'an SR700 %s extension tube. Beans that do not move can '
+                    'scorch or catch fire. Roast anyway?' % (
+                        self.ounces(), self.most_green(),
+                        'with an' if roasters.extension_tube() else
+                        'without an'),
+                    QtWidgets.QMessageBox.StandardButton.Yes |
+                    QtWidgets.QMessageBox.StandardButton.Cancel,
+                    QtWidgets.QMessageBox.StandardButton.Cancel) !=
+                QtWidgets.QMessageBox.StandardButton.Yes):
             return
         # With no time left it would stop again within two seconds.
         if (self.roaster.time_remaining < 1 and

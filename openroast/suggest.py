@@ -19,8 +19,9 @@ HOTTEST = 510           # no suggestion goes beyond
 # The first guess climbs on until first crack, but not beyond this.
 GUESS_ENDS = 500
 GUESS_CLIMB = 8         # deg F in each step of 30 seconds
-# level: seconds from first crack to the drop
-AFTER_CRACK = {'City': 60, 'City+': 90, 'Full City': 120, 'Full City+': 150}
+# level: seconds from first crack to the drop. In published SR700 roasts, of any
+# level, it is 3:12 (the median of 74).
+AFTER_CRACK = {'City': 90, 'City+': 150, 'Full City': 180, 'Full City+': 210}
 
 # name: (sensor at the end, what it is)
 LEVELS = {
@@ -278,9 +279,9 @@ def after_crack(level, crack):
                 dict(cooling=True, sectionTime=180, fanSpeed=9)]
 
 
-def from_roast(name, level, targets, fans):
+def from_roast(name, level, targets, fans, ounces=None):
     """The recipe that a roast followed. targets and fans: for each second
-    until the drop."""
+    until the drop. ounces: of green coffee, if known."""
     steps = []
     for target, fan in zip(targets, fans):
         if target != target or not fan:
@@ -295,11 +296,11 @@ def from_roast(name, level, targets, fans):
                               sectionTime=0))       # lasts a second more
     steps.append(dict(cooling=True, sectionTime=180, fanSpeed=9))
     return dict(
-        roastName=name, creator="Seth's Openroast",
+        roastName=name, creator="Seth's Openroast", batchOz=ounces or 4,
         roastDescription=dict(roastType=level, description=(
             'Made from your own roast, with first crack where you marked it.'
-            '\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at '
-            '5sec remaining.')),
+            '\n\n%goz batch. First step is on an EMPTY roaster. Drop beans at '
+            '5sec remaining.' % (ounces or 4))),
         bean=dict(region='', country='', source=dict(reseller='', link='')),
         totalTime=sum(s['sectionTime'] for s in steps), steps=steps)
 

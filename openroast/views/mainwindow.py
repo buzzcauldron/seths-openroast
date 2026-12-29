@@ -201,6 +201,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.roasterMenu.addAction(self.heatAct)
 
         self.roasterMenu.addSeparator()
+        self.tubeAct = QAction("Extension Tube on the SR700", self)
+        self.tubeAct.setCheckable(True)
+        self.tubeAct.setChecked(roasters.extension_tube())
+        self.tubeAct.setToolTip('For larger batches. It is written in the '
+                                'notes of each roast.')
+        self.tubeAct.toggled.connect(self.set_extension_tube)
+        self.roasterMenu.addAction(self.tubeAct)
         self.thermometerMenu = self.roasterMenu.addMenu("Second Thermometer")
         # The ports are looked up each time.
         self.thermometerMenu.aboutToShow.connect(self.fill_thermometer_menu)
@@ -337,6 +344,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.roast.graphWidget.notes['bean'] = dialog.name()
         self.roast.load_recipe_into_roast_tab()
         self.select_roast_tab()
+
+    def set_extension_tube(self, on):
+        roasters.save_extension_tube(on)
 
     def set_learning(self, on):
         roasters.save_learning(on)

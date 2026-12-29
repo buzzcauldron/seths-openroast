@@ -14,6 +14,10 @@ import unittest
 from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+# Never the user's own roasts: a test would remove the session of a roast that
+# is under way in the real app.
+_home = tempfile.TemporaryDirectory()
+os.environ['HOME'] = os.environ['USERPROFILE'] = _home.name
 
 import openroast
 from openroast import roasters, sr900

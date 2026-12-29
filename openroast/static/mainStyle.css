@@ -333,3 +333,16 @@ QTableWidget::item:selected {
     background-color: #fff;
     color: #000;
 }
+
+QDoubleSpinBox#greenSpinBox {
+    background-color: #000000;
+    color: #ffffff;
+    border: 1px solid #ffffff;
+    border-radius: 0px;
+    height: 28px;
+    padding: 0px;
+}
+
+QDoubleSpinBox#greenSpinBox::up-button, QDoubleSpinBox#greenSpinBox::down-button {
+    width: 0px;
+}

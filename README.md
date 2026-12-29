@@ -175,6 +175,11 @@ City+` is the bean `Peru Chirinos`. Another one can be typed in the notes.
 macOS stays awake during a roast as long as the lid is open. On Linux, turn
 automatic sleep off before you roast.
 
+Enter the weight of the green coffee next to **+0:30**. The fan of the recipe is
+then one step stronger for each ounce more than the recipe was made for (4 oz unless
+it says so), and weaker for less. That is a rule of thumb: watch that all beans move.
+With an extension tube, choose **Extension Tube on the SR700** in the Roaster menu.
+
 For a bean you do not know, choose **First guess**. It climbs until you press
 **1C START** at the first cracks, plans the rest from there, and saves the roast as
 a recipe. Without a mark it cools after 500 °F.

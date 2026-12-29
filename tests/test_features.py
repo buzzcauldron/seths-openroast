@@ -189,6 +189,85 @@ class WithTab(Home):
         self.r.state = 'idle'
         self.tab.update_data()
 
+    def load(self, **more):
+        self.tab.recipes.load_recipe_json(dict(roastName='Peru, City', steps=[
+            dict(targetTemp=250, sectionTime=30, fanSpeed=9),
+            dict(targetTemp=400, sectionTime=30, fanSpeed=6),
+            dict(cooling=True, sectionTime=60, fanSpeed=9)], **more))
+        self.tab.load_recipe_into_roast_tab()
+
+    def fans(self):
+        return [s['fanSpeed']
+                for s in self.tab.recipes.get_current_recipe()['steps']]
+
+    def test_green_coffee_sets_the_fan(self):
+        self.load()
+        self.assertEqual(self.fans(), [9, 6, 9])
+        self.assertNotIn('green', self.g.notes)
+        self.tab.green.setValue(5)
+        self.assertEqual(self.fans(), [9, 7, 9])
+        self.assertEqual(self.g.notes['green'], '142')
+        self.tab.green.setValue(3)          # from the recipe, not from 5 oz
+        self.assertEqual(self.fans(), [8, 5, 9])
+        self.assertEqual(self.r.fan_speed, 8)
+        self.load()                         # stays for the next recipe
+        self.assertEqual(self.fans(), [8, 5, 9])
+        self.tab.green.setValue(self.tab.green.minimum())
+        self.assertEqual(self.fans(), [9, 6, 9])
+        self.assertNotIn('green', self.g.notes)
+        self.tab.green.setValue(5)
+        self.load(batchOz=5)                # was made for that
+        self.assertEqual(self.fans(), [9, 6, 9])
+
+    def test_green_coffee_during_a_roast(self):
+        self.load()
+        self.run_for(5)
+        self.r.fan_speed = 7                # by hand
+        self.tab.green.setValue(5)
+        self.assertEqual((self.r.fan_speed, self.r.state), (7, 'roasting'))
+        self.tab.next_section()
+        self.assertEqual(self.r.fan_speed, 7)
+        self.tab.recipes.replace_rest([
+            dict(targetTemp=450, sectionTime=9, fanSpeed=6),
+            dict(cooling=True, sectionTime=60, fanSpeed=9)])
+        self.assertEqual(self.fans(), [9, 7, 7, 9])
+
+    def test_too_much_green_coffee(self):
+        self.load()
+        self.tab.green.setValue(7)
+        box = QtWidgets.QMessageBox
+        for answer, state in ((box.StandardButton.Cancel, 'idle'),
+                              (box.StandardButton.Yes, 'roasting')):
+            with mock.patch.object(box, 'warning', return_value=answer):
+                self.tab.start_roast()
+            self.assertEqual(self.r.state, state)
+
+    def test_extension_tube(self):
+        self.load()
+        self.tab.green.setValue(7)
+        self.assertTrue(self.tab.too_much())
+        roasters.save_extension_tube(True)
+        self.assertFalse(self.tab.too_much())
+        self.assertEqual(self.fans(), [9, 9, 9])
+        with self.warned() as warned:
+            self.tab.start_roast()
+        self.assertFalse(warned.called)
+        self.tab.update_data()
+        self.assertIs(self.g.notes['tube'], True)
+        self.tab.green.setValue(7.5)
+        self.assertTrue(self.tab.too_much())
+
+    def test_green_coffee_comes_back_with_the_roast(self):
+        self.load()
+        self.tab.green.setValue(5)
+        self.run_for(20)
+        self.tab.keep_session()
+        session = store.read_session()
+        self.r = FakeRoaster()
+        _, tab = build(self.r)
+        tab.restore(session)
+        self.assertEqual(tab.ounces(), 5)
+
     def test_status(self):
         self.r.target_temp, self.r.heater_level = 450, 6
         self.run_for(60)                    # one degree a second, now at 210
@@ -561,8 +640,8 @@ class WithTab(Home):
         while self.r.state == 'roasting':
             self.second()
             heat += 1
-            self.assertLess(heat, 120)
-        self.assertTrue(85 <= heat <= 95, heat)
+            self.assertLess(heat, 200)
+        self.assertTrue(145 <= heat <= 155, heat)
         self.assertEqual(self.r.state, 'cooling')
         while self.r.state == 'cooling':
             self.second()
