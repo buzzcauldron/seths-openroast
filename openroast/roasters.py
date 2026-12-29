@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # Released under GPLv3
 """The supported roasters and which of them to use."""
+import json
 import os
 
 from openroast.qt import QtCore
@@ -146,6 +147,21 @@ def save_phone_settings(on, secret):
     settings = _settings()
     settings.setValue('phone_on', bool(on))
     settings.setValue('phone_secret', secret)
+    settings.sync()
+
+
+def key_jobs():
+    """{code: job} of the keys of a roasting computer, see station.py."""
+    try:
+        return {int(code): str(job) for code, job in json.loads(
+            _settings().value('key_jobs') or '{}').items()}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def save_key_jobs(jobs):
+    settings = _settings()
+    settings.setValue('key_jobs', json.dumps(jobs))
     settings.sync()
 
 

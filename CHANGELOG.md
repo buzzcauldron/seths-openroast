@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - branch pi
+
+### Added
+- A Raspberry Pi as roasting computer, see `pi/README.md`: the phone chooses the recipe,
+  starts and marks, and a USB key at the roaster starts the heat and cools. Tried only
+  with the simulated roaster.
+
 ## [2.1.0-beta.7] - Unreleased
 
 ### Added

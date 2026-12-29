@@ -21,16 +21,29 @@ canvas{flex:1;min-height:200px;width:100%}
 #say{display:none;background:#fff;color:#000;padding:12px;text-align:center;overflow-wrap:anywhere}
 button{font:inherit;font-size:20px;letter-spacing:.1em;color:#fff;background:#000;border:1px solid #fff;padding:16px;border-radius:0;width:100%}
 button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#444}
+[hidden]{display:none!important}
+#station,#marks{display:grid;gap:8px}#marks{grid-template-columns:repeat(3,1fr)}#station{grid-template-columns:1fr 1fr}
+#station button,#marks button{font-size:13px;letter-spacing:.04em;padding:14px 4px;border-color:#808080}
+#teach:has(+[hidden]){grid-column:1/-1}#station #teach,#station #skip{border-color:#444;color:#b0b0b0;padding:9px 4px}#station #pick,#station #roast{grid-column:1/-1;overflow-wrap:anywhere}#station #roast{font-size:20px;border-color:#fff}
+#marks button.on,#station button.on{background:#fff;color:#000}
+#awake{position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+#list{position:fixed;inset:0;overflow:auto;background:#000;padding:calc(12px + env(safe-area-inset-top)) 14px 30px}
+#list button{font-size:15px;letter-spacing:0;text-align:left;padding:12px;margin-top:6px;border-color:#555}#list small{display:block;margin-top:16px}
 @media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
 </style></head><body>
 <header><span>SETH'S OPENROAST</span><span id="state">...</span></header>
+<small id="stay" hidden>TAP ANYWHERE TO KEEP THE SCREEN ON</small>
 <div id="say" role="alert"></div>
 <div class="big">
 <div><small>BEANS °F</small><b id="beans">--</b></div><div><small>TARGET °F</small><b id="target">--</b></div>
 <div><small>TIME</small><b id="time">--</b></div><div><small>RATE °F/MIN</small><b id="ror">--</b></div></div>
 <canvas id="graph" role="img" aria-label="Temperature over time"></canvas>
 <div id="row"></div>
+<div id="station" hidden><button id="pick"></button><button id="oz"></button><button id="tube"></button><button id="teach">SET UP KEYS</button><button id="skip">SKIP</button><button id="roast">ROAST</button></div>
+<div id="marks" hidden></div>
 <button id="cool" disabled>COOL</button>
+<div id="list" hidden></div>
+<video id="awake" playsinline loop title="Openroast" src="data:video/mp4;base64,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"></video>
 <script>
 const $=id=>document.getElementById(id),clock=s=>Math.floor(s/60)+':'+String(Math.round(s)%60).padStart(2,'0');
 let last=null,seen=0,sure=0,alarmed='';
@@ -52,7 +65,9 @@ function draw(d){
   g.restore();
 }
 function say(text){$('say').textContent=text;$('say').style.display=text?'block':'none'}
+const busyWithoutKey=d=>d.state==='roasting'&&!d.station.key;
 function show(){
+  station(last&&last.station,Date.now()-seen>4000||!last||last.age>4);
   const lost=Date.now()-seen>4000||!last||last.age>4;
   if(lost){say('NO CONNECTION TO THE COMPUTER. GO AND LOOK AT THE ROASTER.');$('state').textContent='LOST';$('cool').disabled=true;document.querySelectorAll('.big b').forEach(b=>b.style.opacity=.35);return}
   const d=last;document.querySelectorAll('.big b').forEach(b=>b.style.opacity=1);
@@ -60,14 +75,63 @@ function show(){
   $('beans').textContent=d.beans===null?'--':Math.round(d.beans);$('target').textContent=d.state==='roasting'?d.target:'--';
   $('time').textContent=clock(d.seconds);$('ror').textContent=d.ror===null?'--':(d.ror>0?'+':'')+d.ror;
   $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
-  const text=d.fault||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
+  const text=d.fault||(d.station&&busyWithoutKey(d)?'THE KEY IS UNPLUGGED. COOL HERE OR ON THE ROASTER.':'')||(d.station?(d.station.teach||d.station.menu||'').toUpperCase():'')||(Date.now()<toldUntil&&told?told.toUpperCase():'')||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
   $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
   draw(d);
 }
+let told='',toldUntil=0;
+async function tell(what,value){
+  let why='NO CONNECTION TO THE ROASTING COMPUTER.';
+  try{const a=await fetch('do',{method:'POST',headers:{'X-Openroast':'1'},body:JSON.stringify({do:what,value:value})});if(a.ok)why=(await a.json()).why}catch(e){}
+  told=why;toldUntil=Date.now()+6000;if(why)say(why.toUpperCase());return !why;
+}
+function station(s,lost){
+  const busy=last&&(last.state==='roasting'||last.state==='cooling');
+  $('station').hidden=!s||lost||busy;$('marks').hidden=!s||lost||!busy;
+  $('cool').hidden=!!s&&!lost&&!busy;if(!s||lost||busy)$('list').hidden=true;
+  if(!s||lost)return;
+  $('pick').textContent=s.recipe||'CHOOSE A RECIPE';
+  $('oz').textContent=s.ounces?s.ounces+' OZ GREEN':'GREEN OZ';
+  $('tube').textContent=s.tube?'EXTENSION TUBE: ON':'EXTENSION TUBE: OFF';$('tube').className=s.tube?'on':'';
+  $('roast').textContent=s.waiting?'PRESS THE KEY TO START '+clock(s.waiting):s.key?'ROAST':'PLUG IN THE KEY';
+  $('roast').className=s.waiting?'on':'';$('roast').disabled=!s.key||!s.recipe||!last.connected;
+  $('teach').textContent=s.teach?'STOP SETTING UP':'SET UP KEYS';$('teach').hidden=!s.key&&!s.teach;$('skip').hidden=!s.teach;
+  for(const id of ['pick','oz','tube','roast'])$(id).hidden=!!s.teach;
+  const row=$('marks');if(!row.children.length)for(const n of [...s.marks,'+0:30']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>n==='+0:30'?tell('more'):tell('mark',n);row.append(b)}
+  for(const b of row.children){b.className=last.events[b.textContent]!==undefined?'on':'';if(b.textContent==='+0:30')b.disabled=last.state!=='roasting'}
+}
+$('teach').onclick=()=>tell('teach',!last.station.teach);
+$('skip').onclick=()=>tell('skip');
+$('tube').onclick=()=>tell('tube',!last.station.tube);
+$('roast').onclick=()=>tell(last.station.waiting?'cancel':'roast');
+$('oz').onclick=()=>{const t=prompt('Ounces of green coffee',last.station.ounces||'');if(t===null)return;const v=parseFloat(t.replace(',','.'));tell('ounces',t.trim()===''?null:v)};
+$('pick').onclick=async()=>{
+  const box=$('list');box.textContent='';box.hidden=false;
+  const add=(text,go)=>{const b=document.createElement('button');b.textContent=text;b.onclick=go;box.append(b)};
+  add('BACK',()=>box.hidden=true);
+  try{let group=null;for(const r of await(await fetch('recipes',{cache:'no-store'})).json()){
+    if(r.group!==group){group=r.group;const s=document.createElement('small');s.textContent=group.toUpperCase();box.append(s)}
+    add(r.name+'  '+clock(r.heat),()=>{box.hidden=true;tell('load',r.id)})}}catch(e){box.hidden=true;say('NO CONNECTION TO THE ROASTING COMPUTER.')}
+};
+// The screen stays on: the proper way needs https, a playing video does not. It
+// has to begin with a tap, and ends 5 minutes after the last tap or roast.
+let used=0,lock=null;
+const needed=()=>document.visibilityState==='visible'&&Date.now()-used<300000;
+async function awake(tapped){
+  const busy=last&&(last.state==='roasting'||last.state==='cooling'||last.station&&(last.station.waiting||last.station.menu));
+  if(tapped||busy&&used)used=Date.now();
+  const v=$('awake'),proper=!!navigator.wakeLock;
+  if(!needed()){v.pause();if(lock){lock.release();lock=null}}
+  else if(proper){if(!lock||lock.released)try{lock=await navigator.wakeLock.request('screen')}catch(e){lock=null}}
+  else if(v.paused)try{await v.play()}catch(e){}
+  $('stay').hidden=!busy||(proper?!!lock&&!lock.released:!v.paused);
+}
+addEventListener('click',()=>awake(true),true);
+document.addEventListener('visibilitychange',()=>awake(false));
 async function ask(){
   const stop=new AbortController(),t=setTimeout(()=>stop.abort(),3000);
   try{const a=await fetch('state',{signal:stop.signal,cache:'no-store'});if(a.ok){last=await a.json();if(last.state)seen=Date.now()}}catch(e){}
-  clearTimeout(t);show();setTimeout(ask,1000);
+  clearTimeout(t);show();awake(false);setTimeout(ask,1000);
 }
 $('cool').onclick=async()=>{
   if(Date.now()>sure){sure=Date.now()+3000;$('cool').textContent='TAP AGAIN TO COOL';$('cool').className='sure';return}

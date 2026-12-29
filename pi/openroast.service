@@ -1,0 +1,18 @@
+[Unit]
+Description=Openroast roasting computer
+After=network.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@HOME@/openroast
+Environment=OPENROAST_PI=1 OPENROAST_MOCK=@MOCK@ QT_QPA_PLATFORM=offscreen PYTHONUNBUFFERED=1
+ExecStart=@HOME@/openroast/venv/bin/python -m openroast
+Restart=always
+RestartSec=5
+# Only the program itself is told to end, or found dead. The process that talks
+# to the roaster has to stay for some seconds: it puts a roast into cooling.
+KillMode=process
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

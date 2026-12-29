@@ -3,7 +3,8 @@
 """The roast on a phone in the same network: a page with the graph and COOL.
 
 The computer keeps the control. The phone can only look and press COOL, it can
-never heat. The address has a secret in it, and nothing goes over the internet.
+never heat. With a roasting computer (station.py) it can do more, but the heat
+still needs a key pressed at the roaster. The address has a secret in it, and nothing goes over the internet.
 """
 import hmac
 import json
@@ -37,6 +38,7 @@ def address():
 
 
 class Handler(BaseHTTPRequestHandler):
+    LONGEST = 2000          # bytes of a command
     timeout = 3             # a silent connection does not keep its place
     server_version, sys_version = 'Openroast', ''
 
@@ -66,6 +68,8 @@ class Handler(BaseHTTPRequestHandler):
             state, at = self.server.state
             self._send(json.dumps(dict(
                 state, age=round(time.monotonic() - at, 1))).encode())
+        elif wanted == 'recipes' and self.server.control:
+            self._send(json.dumps(self.server.control.recipes()).encode())
         else:
             self._send(status=404)
 
@@ -74,6 +78,19 @@ class Handler(BaseHTTPRequestHandler):
         if self._path() == 'cool' and self.headers.get('X-Openroast'):
             self.server.cool()
             self._send(b'{}')
+        elif (self._path() == 'do' and self.headers.get('X-Openroast') and
+                self.server.control):
+            try:
+                length = int(self.headers.get('Content-Length', ''))
+                if not 0 < length <= self.LONGEST:
+                    raise ValueError('length')
+                asked = json.loads(self.rfile.read(length))
+                what, value = asked['do'], asked.get('value')
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self._send(status=400)
+                return
+            self._send(json.dumps(
+                dict(why=self.server.control.ask(what, value))).encode())
         else:
             self._send(status=404)
 
@@ -121,13 +138,14 @@ class Phone(QtCore.QObject):
     def running(self):
         return self._server is not None
 
-    def start(self, secret, port=PORT, host=''):
-        """Raises OSError if the port is taken."""
+    def start(self, secret, port=PORT, host='', control=None):
+        """Raises OSError if the port is taken. control: a Station."""
         self.stop()
         server = Server((host, port), Handler)
         server.secret = secret
         server.page = utils.get_resource_string('static/phone.html')
         server.state = {}, time.monotonic()
+        server.control = control
         server.cool = self.coolPressed.emit
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self._server = server
@@ -155,8 +173,9 @@ def snapshot(tab):
     ror = graph.rorValueList[-1] if graph.rorValueList else float('nan')
     beans, air = tab.temperatures()
     ref = graph._aligned_reference() if graph.reference else ((), ())
+    more = {} if tab.station is None else dict(station=tab.station.state())
     return dict(
-        state=roaster.get_roaster_state(), connected=bool(roaster.connected),
+        more, state=roaster.get_roaster_state(), connected=bool(roaster.connected),
         beans=beans, air=air, target=roaster.target_temp,
         fan=roaster.fan_speed, heat=tab.heat_level(),
         left=roaster.time_remaining,

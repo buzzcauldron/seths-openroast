@@ -6,6 +6,7 @@ import inspect
 import shutil
 import logging
 import pathlib
+import signal
 import multiprocessing
 from openroast.qt import QtWidgets
 from openroast.qt import QtGui
@@ -16,10 +17,12 @@ MOCK_HARDWARE = os.environ.get('OPENROAST_MOCK', '0') == '1'
 from openroast.controllers import recipe
 from openroast.views import mainwindow
 from openroast import roasters
+from openroast import station
 from openroast import store
 from openroast import updater
 from openroast.version import __version__
 from openroast import page3d
+from openroast import phone
 from openroast import utils as utils
 
 
@@ -87,6 +90,21 @@ class OpenroastApp(object):
         # print("app.roasttab_flag_update_controllers called")
         self.window.roast.schedule_update_controllers();
 
+    def run_station(self):
+        """Without a screen: a phone and a key instead. Does not return."""
+        # Nobody sees the graph here, the phone draws its own.
+        self.window.roast.graphWidget.graphCanvas.draw_idle = lambda: None
+        self.station = station.Station(self.window.roast, self.window.phone)
+        self.station.start()
+
+        def end(*_):            # the computer shuts down: cool, save, end
+            self.station.keys.stop()
+            self.window.close()
+            self.app.quit()
+        for name in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(name, end)
+        sys.exit(self.app.exec())
+
     def run(self):
         """Turn everything on."""
         # If a roast was under way when Openroast ended, go on cooling.
@@ -100,6 +118,8 @@ class OpenroastApp(object):
             self.roaster)
         if session:
             self.window.roast.restore(session)
+        if station.wanted():
+            self.run_station()
         self.window.show()
         updater.remove_old()
         if (self.window.roast.graphWidget.roaster == 'SR700' and
@@ -156,9 +176,27 @@ def self_test():
     print('Openroast %s works' % __version__)
 
 
+def phone_address():
+    """Print where the phone finds this roasting computer."""
+    import socket
+    import segno
+    secret = roasters.phone_settings()[1]
+    if not secret:
+        sys.exit('Openroast has not run yet.')
+    name = socket.gethostname().split('.')[0] + '.local'
+    for host in (phone.address(), name):
+        if host:
+            address = 'http://%s:%d/%s/' % (host, phone.PORT, secret)
+            print(address)
+    segno.make(address).terminal(compact=True)
+
+
 def main():
     if '--version' in sys.argv:
         print(__version__)
+        return
+    if '--phone-address' in sys.argv:
+        phone_address()
         return
     if '--self-test' in sys.argv:
         os.environ['QT_QPA_PLATFORM'] = 'offscreen'

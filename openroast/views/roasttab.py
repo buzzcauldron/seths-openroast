@@ -88,6 +88,7 @@ class RoastTab(QtWidgets.QWidget):
         self.alarms.load()
         self._session = None            # a roast that can be continued
         self.phone = None               # a phone.Phone, set by the window
+        self.station = None             # a station.Station, without a screen
         self.CONNECT_TXT_PLEASE_CONNECT = "Please connect your roaster."
         self.CONNECT_TXT_CONNECTING = "Found roaster, connecting. This could take >20 seconds "
 
