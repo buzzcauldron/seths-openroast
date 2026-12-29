@@ -74,7 +74,7 @@ function show(){
   $('state').textContent=d.connected?d.state.toUpperCase():'NO ROASTER';
   $('beans').textContent=d.beans===null?'--':Math.round(d.beans);$('target').textContent=d.state==='roasting'?d.target:'--';
   $('time').textContent=clock(d.seconds);$('ror').textContent=d.ror===null?'--':(d.ror>0?'+':'')+d.ror;
-  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
+  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.air===null?'':'ROASTER SENSOR '+Math.round(d.air)+'°',d.station&&d.station.probe==='silent'?'PROBE: NO READING':'',d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
   const text=d.fault||(d.station&&busyWithoutKey(d)?'THE KEY IS UNPLUGGED. COOL HERE OR ON THE ROASTER.':'')||(d.station?(d.station.teach||d.station.menu||'').toUpperCase():'')||(Date.now()<toldUntil&&told?told.toUpperCase():'')||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
   $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
   draw(d);

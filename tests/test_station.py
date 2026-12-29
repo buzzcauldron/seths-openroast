@@ -3,11 +3,18 @@ import json
 import os
 import threading
 import time
+import unittest
 import urllib.error
 import urllib.request
 from unittest import mock
 
-from openroast import keys, phone, roasters, station
+try:
+    import pty
+    import tty
+except ImportError:
+    pty = None
+
+from openroast import keys, phone, roasters, station, thermometer
 from openroast.qt import QtCore
 from tests.test_features import FakeRoaster, Home, app, build
 
@@ -32,6 +39,9 @@ class TestStation(Home):
         super().setUp()
         self.r = FakeRoaster()
         self.recipe, self.tab = build(self.r)
+        patch = mock.patch.object(thermometer, 'ports', lambda: [])
+        patch.start()
+        self.addCleanup(patch.stop)
         self.server = self.tab.phone = phone.Phone()
         self.keys = FakeKeys()
         self.s = station.Station(self.tab, self.server, self.keys)
@@ -249,6 +259,27 @@ class TestStation(Home):
         self.assertIn('CHARGE', self.tab.graphWidget.events)
         self.assertIsNone(menu())
 
+    def test_probe_in_the_beans(self):
+        shown = lambda: json.loads(self.web('state')[1])
+        self.ready()
+        self.tab.update_data()
+        self.assertEqual((shown()['air'], shown()['station']['probe']),
+                         (None, None))
+        self.s.probe._reading = (333.0, time.monotonic() + 60)
+        self.s.follow_probe()
+        self.tab.update_data()
+        found = shown()
+        self.assertEqual((found['beans'], found['air'],
+                          found['station']['probe']),
+                         (333.0, self.r.current_temp, 'used'))
+        self.key()
+        self.s.probe._reading = (None, 0)
+        self.s.follow_probe()
+        self.tab.update_data()
+        found = shown()
+        self.assertEqual((found['beans'], found['station']['probe']),
+                         (None, 'silent'))
+
     def test_bad_commands(self):
         for body in (b'x', b'[]', b'{}', b'"do"', b' ' * 3000):
             self.assertEqual(self.web('do', body)[0], 400, body[:9])
@@ -275,6 +306,67 @@ class TestStation(Home):
         self.server.start(roasters.phone_settings()[1], 0, '127.0.0.1')
         self.assertEqual(self.web('do', b'{"do":"roast"}')[0], 404)
         self.assertEqual(self.web('recipes')[0], 404)
+
+
+@unittest.skipIf(pty is None, 'needs a pseudo terminal')
+class TestFinder(Home):
+    def board(self):
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        return master, os.ttyname(slave)
+
+    def wait(self, condition):
+        end = time.monotonic() + 6
+        while not condition():
+            self.assertLess(time.monotonic(), end, 'timed out')
+            time.sleep(.02)
+
+    def test_finds_the_right_board(self):
+        other, other_port = self.board()
+        ours, our_port = self.board()
+        there = [(other_port, 'x'), (our_port, 'x')]
+        end = threading.Event()
+        said = [b'Openroast 100.00\r\n']
+
+        def talk():
+            while not end.is_set():
+                os.write(other, b'55.50\r\n')
+                os.write(ours, said[0])
+                time.sleep(.05)
+        thread = threading.Thread(target=talk, daemon=True)
+        with mock.patch.object(thermometer, 'ports', lambda: there), \
+                mock.patch.object(thermometer, 'SILENT', .5), \
+                mock.patch.object(thermometer, 'STALE', .4), \
+                mock.patch.object(thermometer, 'RETRY', .05):
+            probe = thermometer.Finder()
+            self.addCleanup(probe.stop)
+            thread.start()
+            probe.find()
+            self.wait(lambda: probe.temp == 212)
+            self.assertFalse(probe.active)
+            probe.follow(roasting=True)         # not in the middle of one
+            self.assertFalse(probe.active)
+            probe.follow(roasting=False)
+            self.assertTrue(probe.active)
+            said[0] = b'# Openroast: no thermocouple\r\n'
+            self.wait(lambda: probe.temp is None)
+            self.assertTrue(probe.found)
+            probe.follow(roasting=True)
+            self.assertTrue(probe.active)       # a gap, not another sensor
+            probe.follow(roasting=False)
+            self.assertFalse(probe.active)
+            said[0] = b'Openroast 20.25\r\n'
+            self.wait(lambda: probe.temp == 68.5)
+            there.remove((our_port, 'x'))
+            said[0] = b'\r\n'
+            self.wait(lambda: not probe.found)
+            there.append((our_port, 'x'))       # plugged in again
+            said[0] = b'Openroast 21.00\r\n'
+            self.wait(lambda: probe.temp == 69.8)
+            end.set()
+            thread.join()
 
 
 class TestKeys(Home):

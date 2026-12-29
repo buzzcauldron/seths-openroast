@@ -20,6 +20,7 @@ from openroast import analysis, phone, roasters, store
 from openroast.controllers.recipe import USUAL_BATCH, validate_recipe
 from openroast.keys import Keys
 from openroast.qt import QtCore, Signal
+from openroast.thermometer import Finder
 
 MARKS = tuple(e for e in analysis.EVENTS if e != 'DROP')
 GO = 'START / COOL'
@@ -91,16 +92,31 @@ class Station(QtCore.QObject):
         self._key.connect(self._after_key)
         self.keys = keys or Keys(self.key_pressed)
         tab.station = self
+        # A probe in the beans, if its board is plugged in.
+        if tab.thermometer is not None:
+            tab.thermometer.stop()
+        self.probe = tab.thermometer = Finder()
+        tab.thermometer_place = 'beans'
+        self._second = QtCore.QTimer(self)
+        self._second.setInterval(1000)
+        self._second.timeout.connect(self.follow_probe)
 
     def start(self, port=phone.PORT, host=''):
         secret = roasters.phone_settings()[1] or phone.new_secret()
         roasters.save_phone_settings(True, secret)
         self.server.start(secret, port, host, control=self)
         self.keys.start()
+        self.probe.find()
+        self._second.start()
 
     def stop(self):
+        self._second.stop()
+        self.probe.stop()
         self.keys.stop()
         self.server.stop()
+
+    def follow_probe(self):
+        self.probe.follow(self.tab.check_roaster_status())
 
     # -- the key, in its own thread -------------------------------------------
 
@@ -347,6 +363,7 @@ class Station(QtCore.QObject):
             self.tab.reset_current_roast()
         self.tab.alarmButton.hide()
         self._menu = None
+        self.follow_probe()
         self._until = time.monotonic() + self.WAIT
 
     def _cancel(self, _value):
@@ -378,5 +395,8 @@ class Station(QtCore.QObject):
         return dict(waiting=round(self.waiting()), key=self.keys.present,
                     recipe=recipe.get('roastName') if recipe else None,
                     ounces=self.tab.ounces(), tube=roasters.extension_tube(),
-                    marks=MARKS, menu=self.menu_text(), teach=None if self._taught is None else
+                    probe='used' if self.probe.active and
+                    self.probe.temp is not None else
+                    'silent' if self.probe.active or self.probe.found else
+                    None, marks=MARKS, menu=self.menu_text(), teach=None if self._taught is None else
                     JOBS[self._asked_for][1])

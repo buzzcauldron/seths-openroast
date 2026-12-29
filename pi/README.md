@@ -43,6 +43,14 @@ In a roast, the knob moves the target by 5 degrees, and a push marks CHARGE.
 The phone's screen stays on after a tap on the page, until 5 minutes after the
 roast. That uses a silent video, which may pause music on the phone.
 
+## A probe in the beans
+
+Load `arduino/thermometer` onto the Arduino once, from any computer. Then plug it
+into the Pi: it is found by itself and becomes BEANS, and the roaster's own sensor
+is shown below the graph. Plug it in before the roast, during one nothing changes.
+Without it, or without a reading, the roaster's sensor is used as before. The
+targets always refer to the roaster's sensor.
+
 ## Afterwards
 
 - `openroast/venv/bin/python -m openroast --phone-address` shows the code again

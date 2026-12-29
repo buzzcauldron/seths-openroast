@@ -23,6 +23,8 @@ ROASTER = (0x1A86, 0x5523)      # the SR700, not to be opened here
 SIMULATED = 'simulated'
 STALE = 5                       # seconds until a reading is too old
 RETRY = 2
+NAME = 'Openroast'              # what the board of arduino/thermometer sends
+SILENT = 8                      # seconds; a board begins after some two
 _NUMBER = re.compile(r'(?<![\w.])-?\d+(?:\.\d+)?')
 
 
@@ -126,3 +128,82 @@ class Thermometer(object):
             temp += (source() - 15 - temp) * 0.04
             self._reading = (round(temp, 1), time.monotonic())
             stop.wait(0.5)
+
+
+class Finder(Thermometer):
+    """Finds the board of arduino/thermometer by itself, on any port.
+
+    Between roasts it is used if it has a reading. In a roast that stays as it
+    was: a curve that goes from one sensor to the other means nothing.
+    """
+    def __init__(self):
+        super(Finder, self).__init__()
+        self._used = False
+        self._known = float('-inf')     # when the board was last heard
+
+    @property
+    def active(self):
+        return self._used
+
+    @property
+    def found(self):
+        """Is the board there, with or without a probe?"""
+        return time.monotonic() - self._known < STALE
+
+    def follow(self, roasting):
+        """Call it every second."""
+        if not roasting:
+            self._used = self.temp is not None
+
+    def find(self):
+        self.stop()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._search, args=(self._stop,), daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        super(Finder, self).stop()
+        self._used, self._known = False, float('-inf')
+
+    def _search(self, stop):
+        while not stop.is_set():
+            try:
+                for port, _ in ports():
+                    if stop.is_set():
+                        return
+                    self._try(stop, port)
+            except Exception:           # it is looked for again
+                logging.exception('looking for the thermometer failed')
+            stop.wait(RETRY)
+
+    def _try(self, stop, port):
+        """Returns when the board is gone, or was none."""
+        self._silent_at = time.monotonic() + SILENT
+        try:
+            with serial.Serial(port, 115200, timeout=0.5,
+                               write_timeout=1) as link:
+                self._read(stop, link, True)
+        except (OSError, ValueError) as error:
+            logging.info('%s: %s', port, error)
+
+    def _read(self, stop, link, celsius):
+        rest = b''
+        while not stop.is_set():
+            if time.monotonic() > self._silent_at:
+                raise OSError('not the thermometer, or it went silent')
+            rest += link.read(max(1, link.in_waiting))
+            *lines, rest = re.split(rb'[\r\n]+', rest)
+            rest = rest[-200:]
+            for line in lines:
+                self._heard(line.decode('ascii', 'replace'))
+
+    def _heard(self, line):
+        if NAME not in line:
+            return                      # another board, or half a line
+        now = time.monotonic()
+        self._known, self._silent_at = now, now + SILENT
+        temp = (parse(line, True) if re.fullmatch(
+            NAME + r' -?\d+\.\d\d', line.strip()) else None)
+        if temp is not None:
+            self._reading = (temp, now)

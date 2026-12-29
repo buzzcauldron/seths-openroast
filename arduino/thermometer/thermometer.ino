@@ -1,5 +1,6 @@
 // Second thermometer for Openroast: a thermocouple amplifier on an Arduino.
-// Sends one temperature in Celsius per line, four times a second.
+// Sends one temperature in Celsius per line, four times a second, such as
+// "Openroast 23.50". A roasting computer finds it by that name.
 // Choose "Celsius" in Openroast: Roaster > Second Thermometer.
 //
 // Wire the amplifier: SCK to pin 13, CS to pin 10, SO/DO to pin 12, and power
@@ -51,6 +52,10 @@ void loop() {
   bool fault = raw & 0x4;                   // no thermocouple
   int quarters = (raw >> 3) & 0xFFF;
 #endif
-  if (fault) Serial.println("# no thermocouple");
-  else Serial.println(quarters * 0.25, 2);
+  if (fault) {
+    Serial.println("# Openroast: no thermocouple");
+  } else {
+    Serial.print("Openroast ");
+    Serial.println(quarters * 0.25, 2);
+  }
 }
