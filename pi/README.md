@@ -52,8 +52,8 @@ Without it, or without a reading, the roaster's sensor is used as before. The
 targets always refer to the roaster's sensor.
 
 Two probes work on one Arduino, each with its own MAX6675. They share 5V, GND, SCK
-(13) and SO (12). CS of the board for the beans goes to pin 10, CS of the other to
-pin 9. The second becomes AIR, and the roaster's sensor is shown below the graph.
+(13) and SO (12). CS of the board for the beans goes to pin 9, CS of the other to
+pin 10. Each may also have an Arduino of its own, in any USB port. The second becomes AIR, and the roaster's sensor is shown below the graph.
 
 ## Afterwards
 

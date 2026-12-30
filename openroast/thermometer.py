@@ -154,7 +154,9 @@ class Thermometer(object):
 
 
 class Finder(Thermometer):
-    """Finds the board of arduino/thermometer by itself, on any port.
+    """Finds the board of arduino/thermometer by itself, on any port. There may
+    be two, one with its probe on the pin for the beans, one on that for the
+    air: each names its own.
 
     Between roasts it is used if it has a reading. In a roast that stays as it
     was: a curve that goes from one sensor to the other means nothing.
@@ -191,19 +193,25 @@ class Finder(Thermometer):
         self._used, self._known = False, float('-inf')
 
     def _search(self, stop):
+        """Listens to every port at once: the beans and the air may each have
+        a board of their own."""
+        listening = {}
         while not stop.is_set():
             try:
                 for port, _ in ports():
-                    if stop.is_set():
-                        return
-                    self._try(stop, port)
+                    if port in listening and listening[port].is_alive():
+                        continue
+                    listening[port] = threading.Thread(
+                        target=self._try, args=(stop, port), daemon=True)
+                    listening[port].start()
             except Exception:           # it is looked for again
                 logging.exception('looking for the thermometer failed')
             stop.wait(RETRY)
+        for thread in listening.values():
+            thread.join(2)
 
     def _try(self, stop, port):
         """Returns when the board is gone, or was none."""
-        self._silent_at = time.monotonic() + SILENT
         try:
             with serial.Serial(port, 115200, timeout=0.5,
                                write_timeout=1) as link:
@@ -212,21 +220,22 @@ class Finder(Thermometer):
             logging.info('%s: %s', port, error)
 
     def _read(self, stop, link, celsius):
-        rest = b''
+        rest, silent_at = b'', time.monotonic() + SILENT
         while not stop.is_set():
-            if time.monotonic() > self._silent_at:
+            if time.monotonic() > silent_at:
                 raise OSError('not the thermometer, or it went silent')
             rest += link.read(max(1, link.in_waiting))
             *lines, rest = re.split(rb'[\r\n]+', rest)
             rest = rest[-200:]
             for line in lines:
-                self._heard(line.decode('ascii', 'replace'))
+                if self._heard(line.decode('ascii', 'replace')):
+                    silent_at = time.monotonic() + SILENT
 
     def _heard(self, line):
+        """Is it a line of our board?"""
         if NAME not in line:
-            return                      # another board, or half a line
-        now = time.monotonic()
-        self._known, self._silent_at = now, now + SILENT
+            return False                # another board, or half a line
+        now = self._known = time.monotonic()
         temp = (parse(line, True) if re.fullmatch(
             NAME + r'( -?\d+\.\d\d){1,2}', line.strip()) else None)
         second = parse_second(line, True)
@@ -234,3 +243,4 @@ class Finder(Thermometer):
             self._second = (second, now)
         if temp is not None:
             self._reading = (temp, now)
+        return True

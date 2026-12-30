@@ -5,12 +5,13 @@
 // Choose "Celsius" in Openroast: Roaster > Second Thermometer.
 //
 // Wire each amplifier: SCK to pin 13, SO/DO to pin 12, and power as its board
-// asks for. CS of the one for the beans to pin 10, CS of the other to pin 9.
-// The second can be left out. Uncomment the next line for MAX31855 boards.
+// asks for. CS of the one for the beans to pin 9, CS of the other to pin 10.
+// The second can be left out, or be on an Arduino of its own, also on pin 10.
+// Uncomment the next line for MAX31855 boards.
 // #define MAX31855
 
 const int SCK_PIN = 13, SO_PIN = 12;
-const int BEANS_CS = 10, AIR_CS = 9;
+const int BEANS_CS = 9, AIR_CS = 10;
 
 unsigned long readBits(int cs, int count) {
   unsigned long value = 0;

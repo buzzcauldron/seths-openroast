@@ -378,6 +378,38 @@ class TestFinder(Home):
             end.set()
             thread.join()
 
+    def test_two_boards(self):
+        """The beans on one, the air on the other, in either port."""
+        boards = [self.board(), self.board()]
+        there = [(port, 'x') for _, port in boards]
+        end = threading.Event()
+        said = [b'Openroast 0.00 30.00\r\n', b'Openroast 20.25\r\n']
+
+        def talk():
+            while not end.is_set():
+                for (board, _), line in zip(boards, said):
+                    os.write(board, line)
+                time.sleep(.05)
+        thread = threading.Thread(target=talk, daemon=True)
+        with mock.patch.object(thermometer, 'ports', lambda: there), \
+                mock.patch.object(thermometer, 'STALE', .4), \
+                mock.patch.object(thermometer, 'RETRY', .05):
+            probe = thermometer.Finder()
+            self.addCleanup(probe.stop)
+            thread.start()
+            probe.find()
+            self.wait(lambda: (probe.temp, probe.second) == (68.5, 86))
+            probe.follow(roasting=False)
+            self.assertTrue(probe.active and probe.two)
+            said.reverse()                      # the plugs changed places
+            time.sleep(.5)
+            self.assertEqual((probe.temp, probe.second), (68.5, 86))
+            said[1] = b'\r\n'                   # the air is gone, not the beans
+            self.wait(lambda: probe.second is None)
+            self.assertEqual(probe.temp, 68.5)
+            end.set()
+            thread.join()
+
 
 class TestTwoProbes(unittest.TestCase):
     def test_lines(self):
