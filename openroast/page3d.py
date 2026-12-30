@@ -19,8 +19,9 @@ def folder():
     return store.roasts_folder() + ' in 3D'
 
 
-def read(path):
-    """What the page needs of a roast, None if there is not enough."""
+def read(path, probes=1):
+    """What the page needs of a roast, None if there is not enough. With two
+    probes also the air, which has no curve of its own with one."""
     with open(path, encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     temps = [store.number(row['Temperature'] or None) for row in rows]
@@ -41,7 +42,10 @@ def read(path):
             if name in ('CHARGE', 'DRY END', '1C START', '1C END'):
                 events[name] = i
     at = os.path.basename(path)             # 2026-12-28_14-05-09.csv
-    return dict(name=at[5:10] + ' ' + at[11:16].replace('-', ':'),
+    air = [store.number(row.get('Air') or None) for row in rows[:drop]]
+    more = {} if probes != 2 else dict(
+        a=[None if t is None else round(t) for t in air])
+    return dict(more, name=at[5:10] + ' ' + at[11:16].replace('-', ':'),
                 t=[round(t) for t in temps[:drop + COOLING]],
                 g=[int(t) for t in targets[:drop]], drop=drop, ev=events)
 
@@ -52,16 +56,16 @@ def template():
         return f.read()
 
 
-def write(title=None):
-    """The page of that recipe, or of all roasts. Returns its path or None."""
+def page(title=None, paths=None):
+    """The page of that recipe, or of all roasts, or None without any."""
     found = []
-    for path in store.roasts():
+    for path in store.roasts() if paths is None else paths:
         try:
             notes = (store.read_notes(path)
                      if os.path.exists(store.notes_path(path)) else {})
             if title is not None and notes.get('recipe') != title:
                 continue
-            roast = read(path)
+            roast = read(path, notes.get('probes'))
         except (OSError, ValueError, KeyError, TypeError, IndexError,
                 csv.Error):
             logging.exception('%s is not on the 3D page', path)
@@ -74,15 +78,22 @@ def write(title=None):
             break
     if not found:
         return None
-    page = template()
+    text = template()
     # In a script, a name must not be able to end it.
     data = json.dumps(found, separators=(',', ':')).replace('<', '\\u003c')
-    page = page.replace('__TITLE__', html.escape(title or 'All roasts'))
-    page = page.replace('__DATA__', data)
+    text = text.replace('__TITLE__', html.escape(title or 'All roasts'))
+    return text.replace('__DATA__', data)
+
+
+def write(title=None):
+    """Save that page. Returns its path or None."""
+    text = page(title)
+    if text is None:
+        return None
     name = re.sub(r'[^\w +,()-]', '_', title or 'All roasts').strip()[:80]
     path = os.path.join(folder(), (name or 'Roast') + '.html')
     os.makedirs(folder(), exist_ok=True)
     with open(path + '.new', 'w', encoding='utf-8') as f:
-        f.write(page)
+        f.write(text)
     os.replace(path + '.new', path)
     return path

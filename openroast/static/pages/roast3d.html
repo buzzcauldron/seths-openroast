@@ -39,7 +39,7 @@ a{color:#fff}ul{padding-left:1.1em;color:var(--soft);max-width:66ch}li+li{margin
 <div class="go"><button id="play">Play</button><input id="seek" type="range" min="10" step="2" aria-label="Time in the roast"></div>
 <div class="bar2"><label for="with">Compare with</label><select id="with"></select></div>
 <p id="say"></p></section>
-<p class="sim">White is the chosen roast, grey the other roasts, orange the one to compare, dashed the recipe. The recipe is smoothed too, and has its own rate of rise. The faint line on the floor shows the rate of rise over time. The sensor of the roaster swings by about 10°F, so the lines are smoothed. It is not a bean probe.</p>
+<p class="sim">White is the chosen roast, grey the other roasts, orange the one to compare, dashed the recipe. The recipe is smoothed too, and has its own rate of rise. The faint line on the floor shows the rate of rise over time. The sensor of the roaster swings by about 10°F, so the lines are smoothed. It is not a bean probe. With two probes the white path is the beans, and the thin line above it is the air: their distance is how much hotter it is.</p>
 </main><script>
 {
 const R=__DATA__,$=i=>document.getElementById(i),clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -48,6 +48,7 @@ const even=(a,w)=>a.map((_,i)=>mean(a,i,Math.min(w,i,a.length-1-i))),calm=(a,w)=
 for(const d of R){const h=calm(d.t.slice(0,d.drop),16);d.line=[...h,...calm(d.t.slice(d.drop),3)];
  const r=h.map((_,i)=>{const p=Math.max(0,i-22),q=Math.min(h.length-1,i+22);return (h[q]-h[p])/(q-p)*60});d.rate=calm(r,14);
  const gl=calm(d.g,18);d.plan=gl.map((v,i)=>{const p=Math.max(0,i-22),q=Math.min(gl.length-1,i+22);return (gl[q]-gl[p])/(q-p)*60});d.plan=calm(d.plan,14).map((r,i)=>[i,gl[i],r]).filter((_,i)=>i%3===0);
+ if(d.a){const a=d.a.map((v,i)=>v??d.a.slice(0,i).reverse().find(x=>x!=null)??d.line[i]);d.air=calm(a,8)}
  d.crack=d.ev['1C START'];d.avg=d.crack?Math.round(mean(d.t,d.crack,10)):0}
 const END=Math.ceil(Math.max(...R.map(d=>d.line.length))/120)*120,W2=.45;
 let me=R.length-1,other=-1,t=0,yaw=-24,pitch=15,timer=0;
@@ -68,6 +69,7 @@ function draw(){
  R.forEach((c,i)=>{if(i!==me&&i!==other)o+=line(way(c,9999).map(at),'#6a6a6a',1.2)});
  if(other>=0){const c=R[other],w=way(c,9999);o+=line(w.map(at),'#e8b08a',1.8);if(c.crack){const a=at([c.crack,c.line[c.crack],c.rate[c.crack]]);o+=`<path d="M${a[0]} ${a[1]-5}l5 5-5 5-5-5z" fill="#000" stroke="#e8b08a"/>`}}
  const w=way(d,t);o+=line(w.filter(q=>q[0]<d.drop).map(floor),'#5a5a5a',1.4)+line(w.map(at),'#fff',2.4);
+ if(d.air){const q=w.filter(p=>p[0]<d.drop).map(p=>[p[0],d.air[p[0]],p[2]]);q.forEach((p,i)=>{if(p[0]%60<3)o+=line([at(p),at(w[i])],'#666')});o+=line(q.map(at),'#ccc',1.2);if(q.length){const a=at(q[q.length-1]);o+=text(a[0]+12,a[1]-10,'Air '+Math.round(q[q.length-1][1])+'°')}}
  for(const [n,k] of [['Charge','CHARGE'],['Dry end','DRY END'],['First crack','1C START'],['Drop','']]){const v=k?d.ev[k]:d.drop-1;if(v==null||v>t)continue;const q=[v,d.line[v],d.rate[Math.min(v,d.drop-1)]],a=at(q);o+=line([a,floor(q)],'#999',1,'stroke-dasharray="1 4"')+`<path d="M${a[0]} ${a[1]-6}l6 6-6 6-6-6z" fill="#000" stroke="#fff"/>`+(k?text(a[0]-9,a[1]-11,n,'class="w" text-anchor="end"'):text(a[0]+12,a[1]-9,n,'class="w"'))}
  if(t<d.line.length-3&&w.length){const q=at(w[w.length-1]);o+=`<path d="M${q[0]-8} ${q[1]-8}h16v16h-16zM${q[0]} ${q[1]-14}v28M${q[0]-14} ${q[1]}h28" fill="none" stroke="#fff"/>`}
  s.innerHTML=o+text(0,14,W<560?'Up: °F. Across: °F a minute.':'Along: time. Up: temperature, °F. Across: rate of rise, °F a minute.');

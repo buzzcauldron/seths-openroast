@@ -88,13 +88,14 @@ def loss(notes):
     return 100.0 * (green - roasted) / green
 
 
-def roasts(limit=200):
+def roasts(limit=200, where=None):
     """Paths of the saved roasts, latest first."""
+    where = where or roasts_folder()
     try:
-        names = os.listdir(roasts_folder())
+        names = os.listdir(where)
     except OSError:
         return []
-    return [os.path.join(roasts_folder(), name)
+    return [os.path.join(where, name)
             for name in sorted(names, reverse=True)
             if name.endswith('.csv')][:limit]
 

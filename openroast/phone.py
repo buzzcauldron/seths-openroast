@@ -9,12 +9,15 @@ still needs a key pressed at the roaster. The address has a secret in it, and no
 import hmac
 import json
 import logging
+import os
 import secrets
 import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from openroast import page3d
+from openroast import store
 from openroast import utils
 from openroast.qt import Signal
 from openroast.qt import QtCore
@@ -68,6 +71,12 @@ class Handler(BaseHTTPRequestHandler):
             state, at = self.server.state
             self._send(json.dumps(dict(
                 state, age=round(time.monotonic() - at, 1))).encode())
+        elif wanted == '3d':
+            # The real ones, also while the roaster is a simulated one.
+            real = os.path.join(store.folder(), 'Roasts')
+            text = page3d.page(paths=store.roasts(where=real)) or page3d.page()
+            self._send((text or 'No roasts yet.').encode(),
+                       'text/html; charset=utf-8')
         elif wanted == 'recipes' and self.server.control:
             self._send(json.dumps(self.server.control.recipes()).encode())
         else:

@@ -760,6 +760,23 @@ class WithTab(Home):
         with open(page3d.write(), encoding='utf-8') as f:
             self.assertEqual(f.read().count('</script>'), 1)
         self.assertEqual(len(os.listdir(page3d.folder())), 2)
+        # the air only with two probes, else it is the roaster's sensor
+        self.assertNotIn('a', page3d.read(paths[0], 1))
+        self.assertEqual(len(page3d.read(paths[0], 2)['a']),
+                         page3d.read(paths[0])['drop'])
+
+    def test_pages_for_the_phone(self):
+        server = phone.Phone()
+        server.start('secret', port=0, host='127.0.0.1')
+        self.addCleanup(server.stop)
+        address = 'http://127.0.0.1:%d/secret/3d' % server.port
+
+        def get():
+            with urllib.request.urlopen(address, timeout=5) as answer:
+                return answer.read().decode()
+        self.assertEqual(get(), 'No roasts yet.')
+        self.saved_roasts(1)
+        self.assertIn('const R=[{', get())
 
     @unittest.skipUnless(sys.platform == 'darwin', 'only on macOS')
     def test_awake(self):
