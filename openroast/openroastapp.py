@@ -184,11 +184,11 @@ def phone_address():
     if not secret:
         sys.exit('Openroast has not run yet.')
     name = socket.gethostname().split('.')[0] + '.local'
-    for host in (phone.address(), name):
-        if host:
-            address = 'http://%s:%d/%s/' % (host, phone.PORT, secret)
-            print(address)
-    segno.make(address).terminal(compact=True)
+    found = ['http://%s:%d/%s/' % (host, phone.PORT, secret)
+             for host in (phone.address(), name) if host]
+    print('\n'.join(found))
+    # The number, if there is one: many Android phones do not find the name.
+    segno.make(found[0]).terminal(compact=True)
 
 
 def main():

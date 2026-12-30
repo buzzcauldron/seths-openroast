@@ -5,6 +5,8 @@
 Understood is any board that sends lines of text at 115200 baud:
 
 * one temperature per line, such as "412.5" or "BT=412.5"
+* the line of arduino/thermometer, "Openroast 210.25" or, with a second probe
+  that is in the air, "Openroast 210.25 245.50"
 * the answer of a TC4 board to READ: "ambient,channel 1,channel 2,..."; the
   first channel is used
 
@@ -54,11 +56,20 @@ def parse(line, celsius=False):
     return round(temp, 1) if 33 <= temp <= 700 else None
 
 
+def parse_second(line, celsius=False):
+    """Of the second probe on our own board, or None."""
+    found = re.fullmatch(NAME + r' -?\d+\.\d\d (-?\d+\.\d\d)', line.strip())
+    return parse(found.group(1), celsius) if found else None
+
+
 class Thermometer(object):
+    two = False                 # is a second probe in use?
+
     def __init__(self):
         self.port = None
         self._thread = self._stop = None
         self._reading = (None, 0)       # temperature, time
+        self._second = (None, 0)
 
     @property
     def active(self):
@@ -67,7 +78,16 @@ class Thermometer(object):
     @property
     def temp(self):
         """deg F, or None without a recent reading."""
-        temp, at = self._reading
+        return self._recent(self._reading)
+
+    @property
+    def second(self):
+        """The same of the second probe."""
+        return self._recent(self._second)
+
+    @staticmethod
+    def _recent(reading):
+        temp, at = reading
         return temp if time.monotonic() - at < STALE else None
 
     def start(self, port, celsius=False, simulate=None):
@@ -86,7 +106,8 @@ class Thermometer(object):
             self._stop.set()
             self._thread.join(3)
         self.port = self._thread = None
-        self._reading = (None, 0)
+        self._reading = self._second = (None, 0)
+        self.two = False
 
     def _run(self, stop, port, celsius):
         reported = False
@@ -116,9 +137,11 @@ class Thermometer(object):
             rest = rest[-200:]
             for line in lines:
                 # Reading may have begun in the middle of the first line.
-                temp = None if first else parse(
-                    line.decode('ascii', 'replace'), celsius)
+                line = '' if first else line.decode('ascii', 'replace')
+                temp, second = parse(line, celsius), parse_second(line, celsius)
                 first = False
+                if second is not None:
+                    self._second, self.two = (second, time.monotonic()), True
                 if temp is not None:
                     self._reading = (temp, time.monotonic())
 
@@ -154,6 +177,7 @@ class Finder(Thermometer):
         """Call it every second."""
         if not roasting:
             self._used = self.temp is not None
+            self.two = self._used and self.second is not None
 
     def find(self):
         self.stop()
@@ -204,6 +228,9 @@ class Finder(Thermometer):
         now = time.monotonic()
         self._known, self._silent_at = now, now + SILENT
         temp = (parse(line, True) if re.fullmatch(
-            NAME + r' -?\d+\.\d\d', line.strip()) else None)
+            NAME + r'( -?\d+\.\d\d){1,2}', line.strip()) else None)
+        second = parse_second(line, True)
+        if second is not None:
+            self._second = (second, now)
         if temp is not None:
             self._reading = (temp, now)

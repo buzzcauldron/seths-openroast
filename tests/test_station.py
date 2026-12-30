@@ -359,6 +359,16 @@ class TestFinder(Home):
             self.assertFalse(probe.active)
             said[0] = b'Openroast 20.25\r\n'
             self.wait(lambda: probe.temp == 68.5)
+            self.assertFalse(probe.two)
+            said[0] = b'Openroast 20.25 30.00\r\n'
+            self.wait(lambda: probe.second == 86)
+            probe.follow(roasting=True)         # not in the middle of one
+            self.assertFalse(probe.two)
+            probe.follow(roasting=False)
+            self.assertTrue(probe.two)
+            said[0] = b'Openroast 0.00 30.00\r\n'
+            self.wait(lambda: probe.temp is None)
+            self.assertEqual(probe.second, 86)  # never taken for the beans
             there.remove((our_port, 'x'))
             said[0] = b'\r\n'
             self.wait(lambda: not probe.found)
@@ -367,6 +377,18 @@ class TestFinder(Home):
             self.wait(lambda: probe.temp == 69.8)
             end.set()
             thread.join()
+
+
+class TestTwoProbes(unittest.TestCase):
+    def test_lines(self):
+        for line, first, second in (
+                ('Openroast 100.00 120.00', 212, 248),
+                ('Openroast 100.00', 212, None),
+                ('Openroast 0.00 120.00', None, 248),
+                ('100.00 120.00', 212, None),
+                ('# Openroast: no thermocouple', None, None)):
+            self.assertEqual(thermometer.parse(line, True), first)
+            self.assertEqual(thermometer.parse_second(line, True), second)
 
 
 class TestKeys(Home):

@@ -318,7 +318,8 @@ class RoastTab(QtWidgets.QWidget):
         if self.thermometer is None or not self.thermometer.active:
             return built_in, getattr(self.roaster, 'air_temp', None)
         if self.thermometer_place == 'beans':
-            return self.thermometer.temp, built_in
+            return self.thermometer.temp, (
+                self.thermometer.second if self.thermometer.two else built_in)
         return built_in, self.thermometer.temp
 
     def sound_alarm(self, alarm):

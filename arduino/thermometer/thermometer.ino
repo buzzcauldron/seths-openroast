@@ -1,17 +1,20 @@
-// Second thermometer for Openroast: a thermocouple amplifier on an Arduino.
-// Sends one temperature in Celsius per line, four times a second, such as
-// "Openroast 23.50". A roasting computer finds it by that name.
+// Second thermometer for Openroast: one or two thermocouple amplifiers on an
+// Arduino. Sends Celsius four times a second, such as "Openroast 210.25", or
+// with two probes "Openroast 210.25 245.50": beans first, then air. A roasting
+// computer finds it by that name.
 // Choose "Celsius" in Openroast: Roaster > Second Thermometer.
 //
-// Wire the amplifier: SCK to pin 13, CS to pin 10, SO/DO to pin 12, and power
-// as its board asks for. Uncomment the next line for a MAX31855.
+// Wire each amplifier: SCK to pin 13, SO/DO to pin 12, and power as its board
+// asks for. CS of the one for the beans to pin 10, CS of the other to pin 9.
+// The second can be left out. Uncomment the next line for MAX31855 boards.
 // #define MAX31855
 
-const int SCK_PIN = 13, CS_PIN = 10, SO_PIN = 12;
+const int SCK_PIN = 13, SO_PIN = 12;
+const int BEANS_CS = 10, AIR_CS = 9;
 
-unsigned long readBits(int count) {
+unsigned long readBits(int cs, int count) {
   unsigned long value = 0;
-  digitalWrite(CS_PIN, LOW);
+  digitalWrite(cs, LOW);
   delayMicroseconds(10);
   for (int i = 0; i < count; i++) {
 #ifdef MAX31855
@@ -27,35 +30,49 @@ unsigned long readBits(int count) {
 #endif
     delayMicroseconds(10);
   }
-  digitalWrite(CS_PIN, HIGH);  // also starts the next measurement
+  digitalWrite(cs, HIGH);  // also starts the next measurement
   return value;
 }
 
+// Celsius, or 0 without an amplifier or a probe. Openroast ignores 0.
+float celsius(int cs) {
+#ifdef MAX31855
+  unsigned long raw = readBits(cs, 32);
+  if (raw & 0x10000UL) return 0;
+  int quarters = (int)(raw >> 18);          // 14 bits with a sign
+  if (quarters & 0x2000) quarters -= 0x4000;
+#else
+  unsigned long raw = readBits(cs, 16);
+  if (raw & 0x8006UL) return 0;             // no probe, or not a MAX6675
+  int quarters = (raw >> 3) & 0xFFF;
+#endif
+  return quarters * 0.25;
+}
+
 void setup() {
-  pinMode(CS_PIN, OUTPUT);
-  digitalWrite(CS_PIN, HIGH);
+  pinMode(BEANS_CS, OUTPUT);
+  digitalWrite(BEANS_CS, HIGH);
+  pinMode(AIR_CS, OUTPUT);
+  digitalWrite(AIR_CS, HIGH);
   pinMode(SCK_PIN, OUTPUT);
   digitalWrite(SCK_PIN, LOW);
-  pinMode(SO_PIN, INPUT);
+  pinMode(SO_PIN, INPUT_PULLUP);  // reads as "no probe" if nothing answers
   Serial.begin(115200);
 }
 
 void loop() {
   delay(250);
-#ifdef MAX31855
-  unsigned long raw = readBits(32);
-  bool fault = raw & 0x10000UL;
-  int quarters = (int)(raw >> 18);          // 14 bits with a sign
-  if (quarters & 0x2000) quarters -= 0x4000;
-#else
-  unsigned long raw = readBits(16);
-  bool fault = raw & 0x4;                   // no thermocouple
-  int quarters = (raw >> 3) & 0xFFF;
-#endif
-  if (fault) {
+  float beans = celsius(BEANS_CS), air = celsius(AIR_CS);
+  if (beans == 0 && air == 0) {
     Serial.println("# Openroast: no thermocouple");
-  } else {
-    Serial.print("Openroast ");
-    Serial.println(quarters * 0.25, 2);
+    return;
   }
+  // The first place is always that of the beans, also without a reading.
+  Serial.print("Openroast ");
+  Serial.print(beans, 2);
+  if (air != 0) {
+    Serial.print(" ");
+    Serial.print(air, 2);
+  }
+  Serial.println();
 }

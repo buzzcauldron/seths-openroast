@@ -210,11 +210,13 @@ press COOL, so use it at home only. It has not been tried on a real phone yet.
 A probe of your own can be shown next to the built-in sensor. Openroast reads any
 USB serial board that sends one temperature per line at 115200 baud, or a TC4
 board. `arduino/thermometer` has a sketch for an Arduino with a MAX6675 or
-MAX31855; it has not been tried on a board yet.
+MAX31855, or with two of them for a probe in the beans and one in the air; it has
+not been tried on a board yet.
 
 Plug it in and choose the port, the unit, and where the probe is under **Roaster >
 Second Thermometer**. A probe in the beans becomes the BEANS curve, with the
-rate of rise and the alarms, and the built-in sensor becomes AIR.
+rate of rise and the alarms, and the built-in sensor becomes AIR, unless a second
+probe is there for that.
 
 The second thermometer never controls the heat. Recipe targets still refer to the
 built-in sensor, so the two will not agree.
