@@ -174,9 +174,11 @@ def snapshot(tab):
     beans, air = tab.temperatures()
     ref = graph._aligned_reference() if graph.reference else ((), ())
     more = {} if tab.station is None else dict(station=tab.station.state())
-    if air is not None and tab.thermometer is not None and (
-            tab.thermometer.two and tab.thermometer_place == 'beans'):
-        more['own'] = roaster.current_temp      # the air is a probe's
+    if graph.two_probes or tab.two_probes():
+        more.update(
+            # the air is a probe's, and the roaster has a curve of its own
+            airs=points(graph.graphXValueList, graph.airValueList, 3),
+            owns=points(graph.graphXValueList, graph._own_curve(), 3))
     return dict(
         more, state=roaster.get_roaster_state(), connected=bool(roaster.connected),
         beans=beans, air=air, target=roaster.target_temp,

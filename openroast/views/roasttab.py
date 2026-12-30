@@ -176,6 +176,8 @@ class RoastTab(QtWidgets.QWidget):
         roasting = self.roaster.get_roaster_state() == 'roasting'
         beans, air = self.temperatures()
         graph = self.graphWidget
+        if self.two_probes():
+            graph.notes['probes'] = 2
         graph.append_x(
             beans, self.roaster.target_temp if roasting else float('nan'), air,
             self.roaster.current_temp, self.heat_level(),
@@ -319,8 +321,13 @@ class RoastTab(QtWidgets.QWidget):
             return built_in, getattr(self.roaster, 'air_temp', None)
         if self.thermometer_place == 'beans':
             return self.thermometer.temp, (
-                self.thermometer.second if self.thermometer.two else built_in)
+                self.thermometer.second if self.two_probes() else built_in)
         return built_in, self.thermometer.temp
+
+    def two_probes(self):
+        """In the beans and in the air, besides the roaster's own sensor?"""
+        return (self.thermometer is not None and self.thermometer.active and
+                self.thermometer.two and self.thermometer_place == 'beans')
 
     def sound_alarm(self, alarm):
         text = alarms.describe(alarm)

@@ -8,7 +8,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - A Raspberry Pi as roasting computer, see `pi/README.md`: the phone chooses the recipe,
   starts and marks, and a USB key at the roaster starts the heat and cools. Tried only
   with the simulated roaster.
-- A second probe, in the air, on the same Arduino (CS on pin 9).
+- A second probe, in the air, on the same Arduino (CS on pin 9). The graph and the
+  phone then have three curves with their names: BEANS, AIR and ROASTER, the sensor that
+  controls the heat. AIR in the numbers is how much hotter it is than the beans, and in
+  3D it is a line above their path.
 
 ## [2.1.0-beta.7] - Unreleased
 

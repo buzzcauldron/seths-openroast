@@ -34,6 +34,7 @@ class Roast3D(vector.Drawing):
         self._now = None            # (path, waypoints) of the current roast
         self._others = []           # [(name, path, waypoints)]
         self._projected, self._target = [], []
+        self._air = []              # above the current path
         self._target_for = None
         self.setToolTip('Time, temperature and rate of rise (two-minute '
                         'average). Drag to turn, '
@@ -114,10 +115,12 @@ class Roast3D(vector.Drawing):
                   for n, t in enumerate(line)]
         return Roast3D.calm(points)
 
-    def set_roasts(self, current, others, end, projected=(), target=((), ())):
+    def set_roasts(self, current, others, end, projected=(), target=((), ()),
+                   air=()):
         """current: (seconds, temperatures, events). others: the same after a
         name. end: of the time axis. projected: [(second, temperature, rate)], the
-        projected rest. target: (seconds, temperatures), the target line."""
+        projected rest. target: (seconds, temperatures), the target line. air: its
+        temperature, for each of the current seconds."""
         cache = {}
         self._others = []
         for name, seconds, temps, events in others:
@@ -128,6 +131,13 @@ class Roast3D(vector.Drawing):
         self._cache = cache
         path = self.path(*current)
         self._now = path if len(path[0]) > 1 else None
+        # It has the place of the beans in time and rate, so what is between the
+        # two is how much hotter it is.
+        self._air = []
+        if self._now and len(air) == len(current[0]):
+            temps = dict(zip(current[0], analysis.even(list(air), 10)))
+            self._air = [(s, temps[s], r) for s, _, r in path[0]
+                         if temps[s] == temps[s]]
         if self._target_for != target:
             self._target_for = target
             self._target = self.target_path(*target)
@@ -150,7 +160,7 @@ class Roast3D(vector.Drawing):
     def _scale(self, end):
         """The axes stay, unless a value would be outside."""
         paths = [other[1] + other[3] for other in self._others] + [
-            self._now[0] + self._now[2] if self._now else []]
+            self._now[0] + self._now[2] + self._air if self._now else []]
         temps = [t for path in paths for _, t, _ in path]
         self.minutes = end / 60.0
         self.low = analysis.axis_start(analysis.TEMPS[0], temps, 50)
@@ -287,6 +297,15 @@ class Roast3D(vector.Drawing):
 
         path, marks, cooling = self._now
         line([ground(p) for p in path], 90)         # the shadow
+        if len(self._air) > 1:
+            beans, minute = {p[0]: p for p in path}, 0
+            for point in self._air:             # a rung for each minute
+                if point[0] >= minute * 60:
+                    minute = int(point[0] // 60) + 1
+                    line([spot(beans[point[0]]), spot(point)], 85)
+            line([spot(p) for p in self._air], 190)
+            texts.append((spot(self._air[-1]), 18, -14,
+                          'AIR %.0f\u00b0' % self._air[-1][1], 200))
         painter.setPen(vector.pen(255, 1.1))
         painter.drawPolyline(QtGui.QPolygonF([spot(p) for p in path]))
         if cooling:

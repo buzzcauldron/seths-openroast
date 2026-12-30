@@ -436,14 +436,38 @@ class WithTab(Home):
         self.assertEqual(tab.ounces(), 5)
 
     def test_two_probes(self):
-        self.r.current_temp = 430
-        self.tab.thermometer = types.SimpleNamespace(
-            active=True, temp=400, two=True, second=450, stop=lambda: None)
-        self.assertEqual(self.tab.temperatures(), (400, 450))
-        self.assertEqual(phone.snapshot(self.tab)['own'], 430)
-        self.tab.thermometer.two = False
-        self.assertEqual(self.tab.temperatures(), (400, 430))
-        self.assertNotIn('own', phone.snapshot(self.tab))
+        graph = self.tab.graphWidget
+        probe = self.tab.thermometer = types.SimpleNamespace(
+            active=True, temp=300, two=False, second=350, stop=lambda: None)
+        self.run_for(30)
+        self.assertAlmostEqual(graph.airValueList[-1], self.r.current_temp,
+                               delta=5)
+        self.assertEqual(len(graph.roasterLine.get_xdata()), 0)
+        self.assertNotIn('owns', phone.snapshot(self.tab))
+        self.tab.clear_roast()
+        probe.two = True
+        self.run_for(30)
+        self.assertEqual(self.tab.temperatures(), (300, 350))
+        self.assertEqual(len(graph.roasterLine.get_xdata()), 30)
+        self.assertIn('AIR +50', graph.readoutLabel.text())
+        texts = [mark.get_text() for mark in graph._marks
+                 if hasattr(mark, 'get_text')]
+        self.assertEqual({t.split()[0] for t in texts},
+                         {'BEANS', 'AIR', 'ROASTER'})
+        self.assertIsNone(graph.graphAxes.get_legend())     # no recipe
+        json.dumps(phone.snapshot(self.tab)['owns'])
+        graph.show_view('3D')
+        self.assertEqual(graph.view3d._air[-1][1], 350)
+        graph.view3d.resize(500, 400)
+        graph.view3d.grab()
+        graph.show_view('STANDARD')
+        self.assertFalse(graph.roasterLine.get_visible())
+        graph.show_view('DETAIL')
+        # it stays so when the board is unplugged, and after a restart
+        probe.active, dump = False, json.loads(json.dumps(graph.dump()))
+        graph.restore(dump, 3)
+        self.assertTrue(graph.two_probes)
+        self.assertEqual(len(graph.roasterLine.get_xdata()), 33)
 
     def test_status(self):
         self.r.target_temp, self.r.heater_level = 450, 6

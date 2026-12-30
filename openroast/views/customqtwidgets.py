@@ -16,6 +16,7 @@ matplotlib.use('QtAgg')
 # import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib.figure import Figure
+from matplotlib.patheffects import withStroke
 from matplotlib.gridspec import GridSpec
 from matplotlib.ticker import FixedLocator, FuncFormatter, MultipleLocator, NullLocator
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -182,6 +183,8 @@ class RoastGraphWidget():
         self.targetLine, = ax.plot([], [], color=LIGHT, linewidth=1,
             linestyle=(0, (4, 3)))
         self.airLine, = ax.plot([], [], color=WHITE, linewidth=0.8)
+        # The sensor that controls the heat, if two probes measure the rest.
+        self.roasterLine, = ax.plot([], [], color=GRAY, linewidth=1)
         self.tempLine, = ax.plot([], [], color=WHITE, linewidth=1.6)
         # Heat and fan, 0 to 9, along the bottom of the graph.
         self.heatLine, self.fanLine = (ax.plot(
@@ -225,9 +228,11 @@ class RoastGraphWidget():
     def _legend(self):
         """Name the lines that are there."""
         detail = self.view != 'STANDARD'
+        named = detail and self.two_probes and self.graphXValueList
         entries = [(line, name) for line, name, there in (
-            (self.tempLine, 'BEANS', True),
-            (self.airLine, 'AIR', detail and self._has_air()),
+            # With two probes the names are at the ends of the curves.
+            (self.tempLine, 'BEANS', not named),
+            (self.airLine, 'AIR', detail and self._has_air() and not named),
             (self.targetLine, 'TARGET', detail and self.plan),
             (self.projectedLine, 'PROJECTED', detail and
              len(self.projectedLine.get_xdata())),
@@ -238,6 +243,10 @@ class RoastGraphWidget():
         if old and [t.get_text() for t in old.get_texts()] == [
                 name for _, name in entries]:
             return
+        if not entries:
+            if old:
+                old.remove()
+            return
         self.graphAxes.legend(*zip(*entries), loc='lower right',
             bbox_to_anchor=(1, 1), ncols=7, frameon=False, borderaxespad=0,
             borderpad=0.1, columnspacing=0.8, handlelength=1.3, handletextpad=0.3,
@@ -246,6 +255,44 @@ class RoastGraphWidget():
     def _levels_shown(self):
         return (self.view == 'DETAIL' and roasters.levels() and
                 bool(self.graphXValueList))
+
+    @property
+    def two_probes(self):
+        """Were there two in this roast, besides the roaster's sensor?"""
+        return self.notes.get('probes') == 2
+
+    def _own_curve(self):
+        """Of the roaster's sensor, averaged: it swings."""
+        return analysis.even([NAN if t is None else t for t in
+                              self.builtInValueList], 10)
+
+    def _name_curves(self):
+        """Each with its latest value, on the side where there is room."""
+        if (self.view != 'DETAIL' or not self.two_probes or
+                not self.graphXValueList):
+            return
+        ax, now = self.graphAxes, self.graphXValueList[-1]
+        low, high = ax.get_ylim()
+        box = ax.get_window_extent()
+        points = 72.0 / self.graphFigure.dpi
+        unit = box.height * points / (high - low)       # points per degree
+        left = (1 - now / ax.get_xlim()[1]) * box.width * points < 85
+        # Next to the lines that go on from there, not on them.
+        found = sorted((value * unit + aside, value, name)
+                       for name, value, aside in (
+                           ('BEANS', self.graphYValueList[-1], -14),
+                           ('AIR', self.airValueList[-1], 0),
+                           ('ROASTER', self._own_curve()[-1], 24))
+                       if value == value)
+        at = float('-inf')
+        for place, value, name in found:
+            at = max(place, at + 13)
+            self._marks.append(ax.annotate(
+                '%s %.0f' % (name, value), (now, value),
+                xytext=(-9 if left else 9, at - value * unit),
+                textcoords='offset points', ha='right' if left else 'left',
+                va='center', fontsize=10, color=WHITE, zorder=5,
+                path_effects=[withStroke(linewidth=3, foreground='black')]))
 
     def _has_air(self):
         return any(t == t for t in self.airValueList)
@@ -410,6 +457,8 @@ class RoastGraphWidget():
         for mark in (self.sight, self.sightCross):
             mark.set_data(x[-1:], self.graphYValueList[-1:])
         self.airLine.set_data(x, even(self.airValueList))
+        own = self._own_curve() if self.two_probes else []
+        self.roasterLine.set_data(x if own else [], own)
         self.rorLine.set_data(x, even(self.rorValueList, 12))
         self._draw_levels()
         ref_x, ref_y = self._aligned_reference() if self.reference else ([], [])
@@ -421,7 +470,7 @@ class RoastGraphWidget():
         # The axes stay, unless a value would be outside.
         shown = [self.graphYValueList, ref_y]
         if self.view != 'STANDARD':
-            shown += [self._target_steps()[1], self.airValueList]
+            shown += [self._target_steps()[1], self.airValueList, own]
         temps = [t for values in shown for t in values if t == t]
         self.graphAxes.set_xlim(0, self._time_end())
         self.graphAxes.set_ylim(
@@ -429,6 +478,7 @@ class RoastGraphWidget():
             analysis.axis_end(analysis.TEMPS[1], temps, 50) + 5)
         self._set_time_ticks()
         self._draw_events()
+        self._name_curves()
         self._legend()
         self._update_labels()
         self._update_3d()
@@ -446,6 +496,7 @@ class RoastGraphWidget():
             self.graphAxes.tick_params(labelbottom=not detail)
             self.rorAxes.set_visible(detail)
             for line in (self.targetLine, self.airLine, self.projectedLine,
+                         self.roasterLine,
                          self.sight, self.sightCross):
                 line.set_visible(detail)
             self._fit_margins()
@@ -493,7 +544,9 @@ class RoastGraphWidget():
                     for name, at in self.reference[2].items()}))
             self.view3d.set_roasts(
                 (self.graphXValueList, self.graphYValueList, self.events),
-                others, self._time_end(), self._projected, self._target_steps())
+                others, self._time_end(), self._projected,
+                self._target_steps(),
+                self.airValueList if self.two_probes else ())
 
     def set_recipe(self, title):
         """The recipe that was loaded. A bean typed in the notes stays."""
@@ -622,7 +675,10 @@ class RoastGraphWidget():
                 clock(at), '--' if temp != temp else '%.0f' % temp,
                 '--' if ror != ror else '%+.0f' % ror)
             air = self._value(self.airValueList, at)
-            if air == air:
+            if air == air and self.two_probes:
+                if temp == temp:        # how much hotter than the beans
+                    text += '   AIR %+.0f\u00b0' % (air - temp)
+            elif air == air:
                 text += '   AIR %.0f\u00b0' % air
             if self.reference and temp == temp:
                 ref_x, ref_y = self._aligned_reference()

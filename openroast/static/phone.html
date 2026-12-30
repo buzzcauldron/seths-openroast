@@ -59,9 +59,14 @@ function draw(d){
   const line=(p,color,width,dash)=>{if(!p.length)return;g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash||[]);g.beginPath();p.forEach((q,i)=>i?g.lineTo(x(q[0]),y(q[1])):g.moveTo(x(q[0]),y(q[1])));g.stroke();g.setLineDash([])};
   line(d.reference,'#808080',1.5);
   let a=0,steps=[];for(const [end,t] of d.plan){if(t!==null)steps.push([a,t],[end,t]);a=end}
-  line(steps,'#b0b0b0',1,[4,3]);line(d.projected,'#e8b08a',2);line(d.curve,'#fff',2.2);
+  line(steps,'#b0b0b0',1,[4,3]);if(d.owns){line(d.owns,'#808080',1.2);line(d.airs,'#fff',1)}line(d.projected,'#e8b08a',2);line(d.curve,'#fff',2.2);
   for(const [n,s] of Object.entries(d.events)){line([[s,150],[s,550]],'#808080',1,[1,3]);g.save();g.translate(x(s)+11,h-B-4);g.rotate(-Math.PI/2);g.fillStyle='#fff';g.fillText(n,0,0);g.restore()}
   const p=d.curve[d.curve.length-1];if(p){g.strokeStyle='#fff';g.lineWidth=1;g.strokeRect(x(p[0])-5,y(p[1])-5,10,10)}
+  if(d.owns){ // each curve has its name, on the side where there is room
+    const ends=[['BEANS',d.curve,15],['AIR',d.airs,0],['ROASTER',d.owns,-24]].filter(e=>e[1].length).map(([n,q,aside])=>{const [s,t]=q[q.length-1];return{text:n+' '+Math.round(t),x:x(s),y:y(t)+aside}}).sort((a,b)=>b.y-a.y);
+    let at=1e9;g.lineWidth=3;g.strokeStyle='#000';g.fillStyle='#fff';
+    for(const e of ends){at=Math.min(e.y,at-13);const wide=g.measureText(e.text).width,left=e.x+10+wide>w-6?e.x-10-wide:e.x+10;g.strokeText(e.text,left,at+4);g.fillText(e.text,left,at+4)}
+  }
   g.restore();
 }
 function say(text){$('say').textContent=text;$('say').style.display=text?'block':'none'}
@@ -74,7 +79,7 @@ function show(){
   $('state').textContent=d.connected?d.state.toUpperCase():'NO ROASTER';
   $('beans').textContent=d.beans===null?'--':Math.round(d.beans);$('target').textContent=d.state==='roasting'?d.target:'--';
   $('time').textContent=clock(d.seconds);$('ror').textContent=d.ror===null?'--':(d.ror>0?'+':'')+d.ror;
-  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.air===null?'':(d.own===undefined?'ROASTER SENSOR ':'AIR ')+Math.round(d.air)+'°',d.own===undefined?'':'ROASTER SENSOR '+Math.round(d.own)+'°',d.station&&d.station.probe==='silent'?'PROBE: NO READING':'',d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
+  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.air===null?'':d.owns===undefined?'ROASTER SENSOR '+Math.round(d.air)+'°':d.beans===null?'AIR '+Math.round(d.air)+'°':'AIR '+(d.air<d.beans?'':'+')+Math.round(d.air-d.beans)+'°',d.station&&d.station.probe==='silent'?'PROBE: NO READING':'',d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
   const text=d.fault||(d.station&&busyWithoutKey(d)?'THE KEY IS UNPLUGGED. COOL HERE OR ON THE ROASTER.':'')||(d.station?(d.station.teach||d.station.menu||'').toUpperCase():'')||(Date.now()<toldUntil&&told?told.toUpperCase():'')||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
   $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
   draw(d);
