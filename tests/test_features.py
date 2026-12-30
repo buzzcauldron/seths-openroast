@@ -435,10 +435,21 @@ class WithTab(Home):
         tab.restore(session)
         self.assertEqual(tab.ounces(), 5)
 
+    def test_two_probes(self):
+        self.r.current_temp = 430
+        self.tab.thermometer = types.SimpleNamespace(
+            active=True, temp=400, two=True, second=450, stop=lambda: None)
+        self.assertEqual(self.tab.temperatures(), (400, 450))
+        self.assertEqual(phone.snapshot(self.tab)['own'], 430)
+        self.tab.thermometer.two = False
+        self.assertEqual(self.tab.temperatures(), (400, 430))
+        self.assertNotIn('own', phone.snapshot(self.tab))
+
     def test_status(self):
         self.r.target_temp, self.r.heater_level = 450, 6
         self.run_for(60)                    # one degree a second, now at 210
-        self.tab.thermometer = types.SimpleNamespace(active=True, temp=99.0)
+        self.tab.thermometer = types.SimpleNamespace(
+            two=False, active=True, temp=99.0)
         self.tab.update_data()
         values = dict(self.tab.status.rows())
         self.assertEqual((values['HEAT'], values['FROM TARGET']),
@@ -1304,7 +1315,7 @@ class WithTab(Home):
                          dict(green='100,5', roasted='85', extra=1))
 
     def test_second_thermometer(self):
-        probe = types.SimpleNamespace(active=True, temp=300.0)
+        probe = types.SimpleNamespace(two=False, active=True, temp=300.0)
         self.tab.thermometer = probe
         self.run_for(5)
         self.assertEqual(self.g.graphYValueList[-1], 300)
