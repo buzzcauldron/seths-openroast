@@ -335,6 +335,35 @@ class WithTab(Home):
         self.tab.recipes.heat_at_least(500)
         self.assertLess(self.r.time_remaining, 200)     # not while it cools
 
+    def test_a_recipe_has_its_own_time_after_first_crack(self):
+        self.tab.alarms.rules = [Alarm('1C START', 135, alarms.COOL, ''),
+                                 Alarm('1C START', 5, 'ALERT', 'look')]
+        self.load()
+        recipe = self.tab.recipes.get_current_recipe()
+        self.tab.recipes.load_recipe_json(dict(recipe, coolAfterCrack=20))
+        self.r.state = 'roasting'
+        cooled = None
+        for second in range(1, 200):
+            self.r.current_temp += 1
+            self.g.graph_tick()
+            self.tab.update_data()
+            if second == 50:
+                self.tab.eventButtons['1C START'].click()
+                self.assertIn('Cools at 1:10', self.tab.alarmButton.text())
+                self.assertEqual(phone.snapshot(self.tab)['cools'], 70)
+            if self.r.state == 'cooling':
+                cooled = second
+                break
+            self.r.time_remaining = max(0, self.r.time_remaining - 1)
+            if not self.r.time_remaining:
+                self.tab.recipes.move_to_next_section()
+        self.assertIn(cooled, (70, 71))
+        self.assertEqual(len(self.tab.alarms.rules), 2)     # still the user's
+        for bad in (None, -5, 9999, '20', True):
+            self.tab.recipes.load_recipe_json(dict(recipe, coolAfterCrack=bad))
+            self.tab.use_after_crack()
+            self.assertEqual(self.tab.alarms.cools_after_crack(), 135)
+
     def test_without_a_mark_the_recipe_ends_as_planned(self):
         self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
         self.load()

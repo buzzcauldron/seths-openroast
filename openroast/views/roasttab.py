@@ -182,6 +182,7 @@ class RoastTab(QtWidgets.QWidget):
             beans, self.roaster.target_temp if roasting else float('nan'), air,
             self.roaster.current_temp, self.heat_level(),
             self.roaster.fan_speed)
+        self.use_after_crack()
         if roasting:
             for alarm in self.alarms.check(graph.graphXValueList[-1],
                                            graph.graphYValueList[-1],
@@ -401,6 +402,7 @@ class RoastTab(QtWidgets.QWidget):
             self.cool_beans()
 
     def mark_event(self, name):
+        self.use_after_crack()
         marked = self.graphWidget.mark(name)
         self.eventButtons[name].setChecked(marked)
         if name == '1C START':
@@ -413,6 +415,15 @@ class RoastTab(QtWidgets.QWidget):
                 self.say('Cools at %s, %s after first crack' % tuple(
                     customqtwidgets.clock(s) for s in (
                         self.cools_at(), self.alarms.cools_after_crack())))
+
+    def use_after_crack(self):
+        """A recipe may say how long after first crack it cools."""
+        recipe = self.recipes.get_current_recipe() if (
+            self.recipes.check_recipe_loaded()) else {}
+        after = recipe.get('coolAfterCrack')
+        self.alarms.after_crack = after if (
+            type(after) is int and
+            0 <= after <= self.LONGEST_AFTER_CRACK) else None
 
     def cools_at(self):
         """The second at which an alarm ends the heat after first crack."""

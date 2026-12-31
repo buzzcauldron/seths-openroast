@@ -339,7 +339,7 @@ class Station(QtCore.QObject):
         self.tab.load_recipe_into_roast_tab()
 
     def _ounces(self, value):
-        self._only_idle()
+        """Also in a roast: then the fan follows from the next step on."""
         green = self.tab.green
         if value is None:
             value = green.minimum()

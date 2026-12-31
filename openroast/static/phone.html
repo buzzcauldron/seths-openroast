@@ -91,7 +91,7 @@ function show(){
   $('state').textContent=d.connected?d.state.toUpperCase():'NO ROASTER';
   $('ownbox').hidden=d.own===undefined;$('own').textContent=d.own==null?'--':Math.round(d.own);$('beans').textContent=d.beans===null?'--':Math.round(d.beans);$('target').textContent=d.state==='roasting'?d.target:'--';
   $('time').textContent=clock(d.seconds);$('ror').textContent=d.ror===null?'--':(d.ror>0?'+':'')+d.ror;
-  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.air===null?'':d.owns===undefined?'ROASTER SENSOR '+Math.round(d.air)+'°':d.beans===null?'AIR '+Math.round(d.air)+'°':'AIR '+(d.air<d.beans?'':'+')+Math.round(d.air-d.beans)+'°',d.station&&d.station.probe==='silent'?'PROBE: NO READING':'',d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
+  $('row').innerHTML='';for(const t of ['HEAT '+(d.heat===null?'--':d.heat+'/8'),'FAN '+d.fan,'STEP '+clock(d.left),d.state==='roasting'&&d.cools!=null?'COOLS IN '+clock(Math.max(0,d.cools-d.seconds)):'',d.air===null?'':d.owns===undefined?'ROASTER SENSOR '+Math.round(d.air)+'°':d.beans===null?'AIR '+Math.round(d.air)+'°':'AIR '+(d.air<d.beans?'':'+')+Math.round(d.air-d.beans)+'°',d.station&&d.station.probe==='silent'?'PROBE: NO READING':'',d.score?'PROJECTION '+Math.round(d.score.close)+'% ±'+Math.round(d.score.error)+'°':'']){const s=document.createElement('span');s.textContent=t;$('row').append(s)}
   const text=d.fault||(d.station&&busyWithoutKey(d)?'THE KEY IS UNPLUGGED. COOL HERE OR ON THE ROASTER.':'')||(d.station?(d.station.teach||d.station.menu||'').toUpperCase():'')||(Date.now()<toldUntil&&told?told.toUpperCase():'')||d.alarm;say(text);if(text&&text!==alarmed&&navigator.vibrate)navigator.vibrate([400,200,400]);alarmed=text;
   $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
   draw(d);
@@ -115,6 +115,9 @@ function station(s,lost){
   $('teach').textContent=s.teach?'STOP SETTING UP':'SET UP KEYS';$('teach').hidden=!s.key&&!s.teach;$('skip').hidden=!s.teach;
   for(const id of ['pick','oz','tube','roast'])$(id).hidden=!!s.teach;
   const row=$('marks');if(!row.children.length)for(const n of [...s.marks,'+0:30']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>n==='+0:30'?tell('more'):tell('mark',n);row.append(b)}
+  // Not a question on top of the page: COOL has to stay in reach.
+  if(!$('less')){for(const [id,by] of [['less',-.5],['ozs',0],['plus',.5]]){const b=document.createElement('button');b.id=id;b.textContent=by<0?'− OZ':'+ OZ';b.onclick=()=>{const o=last.station.ounces;tell('ounces',o?Math.min(9,Math.max(2,o+by)):4)};row.append(b)}}
+  $('ozs').textContent=s.ounces?s.ounces+' OZ GREEN':'GREEN OZ?';$('less').disabled=$('plus').disabled=!s.ounces;
   for(const b of row.children){b.className=last.events[b.textContent]!==undefined?'on':'';if(b.textContent==='+0:30')b.disabled=last.state!=='roasting'}
 }
 $('teach').onclick=()=>tell('teach',!last.station.teach);

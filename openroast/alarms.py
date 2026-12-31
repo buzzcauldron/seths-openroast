@@ -44,9 +44,19 @@ def describe(alarm):
 
 
 class Alarms(object):
+    after_crack = None          # seconds, of the recipe: instead of the alarm
+
     def __init__(self):
         self.rules = []
         self.reset()
+
+    def in_use(self):
+        """The alarms, with the time after first crack that the recipe has."""
+        if self.after_crack is None:
+            return self.rules
+        return [a for a in self.rules
+                if (a.when, a.action) != ('1C START', COOL)] + [
+                    Alarm('1C START', self.after_crack, COOL, '')]
 
     def reset(self):
         """For a new roast."""
@@ -67,7 +77,7 @@ class Alarms(object):
             if self._charged:
                 self._fired = {a for a in self._fired if a.when != TEMP}
         due = []
-        for alarm in self.rules:
+        for alarm in self.in_use():
             if alarm.when == TEMP:
                 now = self._last_temp < alarm.value <= temp
             elif alarm.when == START:
@@ -86,7 +96,7 @@ class Alarms(object):
 
     def cools_after_crack(self):
         """Seconds from 1C START to the first alarm that cools, or None."""
-        return min((a.value for a in self.rules
+        return min((a.value for a in self.in_use()
                     if a.when == '1C START' and a.action == COOL), default=None)
 
     def load(self):
