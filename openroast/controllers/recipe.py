@@ -19,6 +19,14 @@ TIME_PER_OUNCE = 0.06
 MOST_TIME = 0.25
 
 
+def time_for(ounces, made_for=USUAL_BATCH):
+    """How much longer this weight takes than the usual one, 1 for as long."""
+    if ounces is None:
+        return 1
+    return 1 + min(MOST_TIME, max(-MOST_TIME,
+                                  TIME_PER_OUNCE * (ounces - made_for)))
+
+
 def fit_batch(recipe, ounces, done=0, times=True):
     """The recipe for this weight of green coffee: for each ounce more the fan
     is a step higher and the climb 6 % longer. Temperatures stay.
@@ -31,8 +39,7 @@ def fit_batch(recipe, ounces, done=0, times=True):
     if type(made_for) not in (int, float) or not 1 <= made_for <= 16:
         made_for = USUAL_BATCH
     more = 0 if ounces is None else int(round(ounces - made_for))
-    longer = 1 + (0 if ounces is None else min(MOST_TIME, max(
-        -MOST_TIME, TIME_PER_OUNCE * (ounces - made_for))))
+    longer = time_for(ounces, made_for)
     recipe.pop('ounces', None)
     if ounces is not None:
         recipe['ounces'] = ounces

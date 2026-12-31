@@ -202,6 +202,6 @@ def snapshot(tab):
                          [p[1] for p in graph._projected]),
         reference=points(*ref, 4),
         plan=[list(step) for step in graph.plan],
-        cools=tab.cools_at(), score=graph.score.result(),
+        cools=tab.cools_at(), expected=tab.expected_marks(), score=graph.score.result(),
         alarm='' if tab.alarmButton.isHidden() else tab.alarmButton.text(),
         fault=getattr(roaster, 'fault', None))

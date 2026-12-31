@@ -23,7 +23,8 @@ from openroast import sr700
 from openroast import sr900
 from openroast import store
 from openroast import suggest
-from openroast.controllers.recipe import COOL_SECONDS, validate_recipe
+from openroast.controllers.recipe import (COOL_SECONDS, time_for,
+                                          validate_recipe)
 from openroast.views import customqtwidgets
 from openroast.views import roastdialogs
 from openroast.views import vector
@@ -55,6 +56,7 @@ class RoastTab(QtWidgets.QWidget):
     MORE = 30               # seconds that the button adds
     HEAT_AGAIN = 60         # seconds in which a roast that cools can go on
 
+    USUAL_CHARGE = 25       # second at which the beans go in
     LONGEST_AFTER_CRACK = 240       # seconds that an alarm can keep the heat
 
     MANUAL_TIME = 720       # seconds, if there is no recipe
@@ -415,6 +417,34 @@ class RoastTab(QtWidgets.QWidget):
                 self.say('Cools at %s, %s after first crack' % tuple(
                     customqtwidgets.clock(s) for s in (
                         self.cools_at(), self.alarms.cools_after_crack())))
+
+    _expected = None, []
+
+    def expected_marks(self):
+        """{event: second} where earlier roasts of this bean had them. For
+        looking at only."""
+        events = self.graphWidget.events
+        if (not self.recipes.check_recipe_loaded() or
+                not self.graphWidget.graphXValueList):
+            self._expected = None, []       # read again for the next roast
+            return {}
+        name = self.recipes.get_current_recipe().get('roastName')
+        if not isinstance(name, str):
+            return {}
+        if self._expected[0] != name:
+            try:
+                self._expected = name, store.marks_before(name)
+            except Exception:
+                logging.exception('earlier roasts could not be read')
+                self._expected = name, []
+        found, start = {}, events.get('CHARGE', self.USUAL_CHARGE)
+        for event in ('DRY END', '1C START'):
+            times = sorted(
+                marks[event] * time_for(self.ounces()) / time_for(green)
+                for green, marks in self._expected[1] if event in marks)
+            if times and event not in events:
+                found[event] = round(start + times[len(times) // 2])
+        return found
 
     def use_after_crack(self):
         """A recipe may say how long after first crack it cools."""

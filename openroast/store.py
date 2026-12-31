@@ -120,6 +120,36 @@ RESTORE = 900           # seconds in which a roast comes back
 COOLING = 180           # that is how long the roaster cools after we are gone
 
 
+def marks_before(recipe, longest=3):
+    """When the beans were dry and cracked in the latest roasts of a recipe,
+    or else of its bean: [(green ounces or None, {event: seconds after the
+    beans went in})]."""
+    same, others = [], []
+    for path in roasts():
+        if len(same) == longest:
+            break
+        if not os.path.exists(notes_path(path)):
+            continue
+        notes = read_notes(path)
+        name = notes.get('recipe')
+        if not isinstance(name, str) or bean_in(name) != bean_in(recipe) or (
+                name != recipe and len(others) == longest):
+            continue
+        try:
+            events = analysis.read_roast(path)[2]
+        except analysis.UNREADABLE:
+            continue
+        start = events.get('CHARGE')
+        marks = {} if start is None else {
+            n: events[n] - start for n in ('DRY END', '1C START')
+            if events.get(n, start) > start}
+        if marks:
+            green = number(notes.get('green'))
+            (same if name == recipe else others).append(
+                (green / 28.35 if green else None, marks))
+    return same or others
+
+
 def session_path():
     simulated = os.environ.get('OPENROAST_MOCK', '0') == '1'
     return os.path.join(folder(), 'simulated-session.json' if simulated

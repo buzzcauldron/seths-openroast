@@ -220,6 +220,42 @@ class WithTab(Home):
         self.load(batchOz=5)                # was made for that
         self.assertEqual(self.fans(), [9, 6, 9])
 
+    def test_expected_marks(self):
+        os.makedirs(store.roasts_folder(), exist_ok=True)
+
+        def past(day, recipe, green, marks):
+            path = os.path.join(store.roasts_folder(), day + '_10-00-00.csv')
+            with open(path, 'w') as f:
+                f.write('Seconds,Temperature,Smoothed,RoR,Target,Event\n')
+                for i in range(500):
+                    f.write('%d,300,300,,300,%s\n' % (i, marks.get(i, '')))
+            store.write_notes(path, dict(recipe=recipe, green=green))
+        past('2026-01-01', 'Java, smooth', '113.4',
+             {20: 'CHARGE', 220: 'DRY END', 420: '1C START'})
+        past('2026-01-02', 'Kenya, smooth', '113.4',
+             {20: 'CHARGE', 100: 'DRY END'})
+        self.load()
+        self.tab.recipes.load_recipe_json(dict(
+            self.tab.recipes.get_current_recipe(), roastName='Java, lighter'))
+        self.assertEqual(self.tab.expected_marks(), {})
+        self.run_for(1)                     # from the other Java
+        self.assertEqual(self.tab.expected_marks(),
+                         {'DRY END': 225, '1C START': 425})
+        self.tab.green.setValue(6)          # 12 % later
+        self.assertEqual(self.tab.expected_marks(),
+                         {'DRY END': 249, '1C START': 473})
+        self.g.events['DRY END'] = 240
+        self.g.events['CHARGE'] = 10
+        self.assertEqual(phone.snapshot(self.tab)['expected'],
+                         {'1C START': 458})
+        self.g.graphXValueList.clear()
+        self.assertEqual(self.tab.expected_marks(), {})
+        past('2026-01-03', 'Java, lighter', None, {9: 'CHARGE', 309: 'DRY END'})
+        self.run_for(1)                     # its own come first
+        self.assertEqual(store.marks_before('Java, lighter'),
+                         [(None, {'DRY END': 300})])
+        self.assertEqual(store.marks_before('Peru, City'), [])
+
     def times(self):
         return [s['sectionTime']
                 for s in self.tab.recipes.get_current_recipe()['steps']]
