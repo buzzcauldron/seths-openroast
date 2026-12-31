@@ -6,8 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - A Raspberry Pi as roasting computer, see `pi/README.md`: the phone chooses the recipe,
-  starts and marks, and a USB key at the roaster starts the heat and cools. Tried only
-  with the simulated roaster.
+  starts and marks, and a USB key at the roaster starts the heat and cools. Used for
+  real roasts with an SR700.
+- On the phone: recipes in a box for each bean, latest first or A-Z; grams or ounces and
+  Celsius or Fahrenheit; the weights of the last roast; the chosen recipe stays until
+  another is chosen, also when Openroast starts again.
+- On the phone, where drying and first crack are expected and the curve of the beans,
+  from the latest roast of the bean. For a new bean it is that of another one, at the
+  same heat.
+- On the phone, EXTEND when first crack is expected after the recipe cools. Without a tap
+  it cools as planned.
+- A recipe can say how long after first crack it cools (`coolAfterCrack`, in seconds),
+  instead of the alarm. +0:30 after the mark adds to that.
 - File > Save All Roasts for Artisan. Artisan reads them with File > Import > Artisan
   CSV: beans, air, the roaster's sensor, the recipe, heat, fan and the marks.
 - A second probe, in the air, on the same Arduino or on one of its own (CS on pin
@@ -15,6 +25,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   phone then have three curves with their names: BEANS, AIR and ROASTER, the sensor that
   controls the heat. AIR in the numbers is how much hotter it is than the beans, and in
   3D it is a line above their path.
+
+### Changed
+- The weight of the green coffee also changes how long a recipe takes, 10 % for an
+  ounce (measured in two roasts), and a recipe learns its own value from its roasts. It
+  can be entered during a roast. Temperatures stay.
 
 ## [2.1.0-beta.7] - Unreleased
 
