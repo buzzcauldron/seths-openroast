@@ -13,21 +13,37 @@ COOL_SECONDS = 180
 LONGEST_STEP = 900
 MANUAL_LEAST = 180      # seconds that heat by hand begins with, at least
 USUAL_BATCH = 4.0       # ounces that a recipe is for, unless it says so
+# More beans follow the same air later. A careful guess for the SR700: two
+# roasts of one bean, 90 and 113 g, differed by more, but not only in weight.
+TIME_PER_OUNCE = 0.06
+MOST_TIME = 0.25
 
 
-def fit_batch(recipe, ounces):
-    """The recipe with the fan for this weight of green coffee: a step more for
-    each ounce more. Heat and time stay, there is no good rule for them.
-    ounces: None for the recipe as it was."""
+def fit_batch(recipe, ounces, done=0, times=True):
+    """The recipe for this weight of green coffee: for each ounce more the fan
+    is a step higher and the climb 6 % longer. Temperatures stay.
+
+    ounces: None for the recipe as it was
+    done: so many steps have begun, their time stays
+    times: False to keep all times as they are now, for good"""
     recipe = json.loads(json.dumps(recipe))
     made_for = recipe.get('batchOz')
     if type(made_for) not in (int, float) or not 1 <= made_for <= 16:
         made_for = USUAL_BATCH
     more = 0 if ounces is None else int(round(ounces - made_for))
+    longer = 1 + (0 if ounces is None else min(MOST_TIME, max(
+        -MOST_TIME, TIME_PER_OUNCE * (ounces - made_for))))
     recipe.pop('ounces', None)
     if ounces is not None:
         recipe['ounces'] = ounces
-    for step in recipe['steps']:
+    for i, step in enumerate(recipe['steps']):
+        if not times:
+            step.pop('recipeTime', None)
+        elif i >= done and not step.get('cooling'):
+            time = step.pop('recipeTime', step['sectionTime'])
+            step['sectionTime'] = time
+            if longer != 1:
+                step.update(recipeTime=time, sectionTime=round(time * longer))
         fan = step.pop('recipeFan', step['fanSpeed'])
         step['fanSpeed'] = fan
         if ounces is not None and not step.get('cooling'):
@@ -281,10 +297,13 @@ class Recipe(object):
             self.roaster.roast()
 
     def set_batch(self, ounces):
-        """Fit the fan to the batch. In a roast, from the next step on."""
+        """Fit fan and time to the batch. In a roast, from the next step on."""
         with self._step_lock:
             if self.check_recipe_loaded():
-                self.load_recipe_json(fit_batch(self._recipe(), ounces))
+                roasting = self.roaster.get_roaster_state() != 'idle'
+                self.load_recipe_json(fit_batch(
+                    self._recipe(), ounces,
+                    self.currentRecipeStep.value + 1 if roasting else 0))
 
     def replace_rest(self, steps):
         """Go on with these steps at once, in the middle of a roast. Returns if
@@ -298,7 +317,8 @@ class Recipe(object):
             present['sectionTime'] = max(
                 0, present['sectionTime'] - self.roaster.time_remaining)
             recipe['steps'] = recipe['steps'][:now + 1] + list(steps)
-            self.load_recipe_json(fit_batch(recipe, recipe.get('ounces')))
+            self.load_recipe_json(fit_batch(
+                recipe, recipe.get('ounces'), times=False))
             self.currentRecipeStep.value = now + 1
             self.load_current_section()
             return True

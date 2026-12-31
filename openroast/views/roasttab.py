@@ -1139,6 +1139,8 @@ class RoastTab(QtWidgets.QWidget):
         if self.manual():
             self.recipes.end_manual()
             self.show_manual()
+        # A weight entered in the last roast is for all of the next one.
+        self.recipes.set_batch(self.ounces())
         # Clear roast graph.
         self._heat = self._climb = None
         self.graphWidget.clear_graph()

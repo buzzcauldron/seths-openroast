@@ -220,6 +220,37 @@ class WithTab(Home):
         self.load(batchOz=5)                # was made for that
         self.assertEqual(self.fans(), [9, 6, 9])
 
+    def times(self):
+        return [s['sectionTime']
+                for s in self.tab.recipes.get_current_recipe()['steps']]
+
+    def test_green_coffee_sets_the_time(self):
+        self.load()
+        was = self.times()
+        self.tab.green.setValue(6)
+        self.assertEqual(self.times(), [round(was[0] * 1.12),
+                                        round(was[1] * 1.12), was[2]])
+        self.tab.green.setValue(2)
+        self.assertEqual(self.times()[0], round(was[0] * .88))
+        self.tab.green.setValue(self.tab.green.minimum())
+        self.assertEqual(self.times(), was)
+        self.run_for(5)                     # only what is still to come
+        left = self.r.time_remaining
+        self.tab.green.setValue(6)
+        self.tab.green.setValue(6.5)
+        self.assertEqual(self.times(), [was[0], round(was[1] * 1.15), was[2]])
+        self.assertEqual(self.r.time_remaining, left)
+        self.r.state = 'idle'
+        self.tab.clear_roast_tab_gui()      # the next roast: all of it
+        self.assertEqual(self.times()[0], round(was[0] * 1.15))
+        # What is planned after first crack does not depend on the weight.
+        self.run_for(1)
+        self.tab.recipes.replace_rest([
+            dict(targetTemp=450, sectionTime=50, fanSpeed=6),
+            dict(cooling=True, sectionTime=60, fanSpeed=9)])
+        self.tab.recipes.set_batch(6.5)
+        self.assertEqual(self.times()[1:], [50, 60])
+
     def test_green_coffee_during_a_roast(self):
         self.load()
         self.run_for(5)

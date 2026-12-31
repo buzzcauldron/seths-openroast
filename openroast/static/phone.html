@@ -34,7 +34,8 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 @media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
 .big:has(#ownbox:not([hidden])){grid-template-columns:repeat(6,1fr)}.big:has(#ownbox:not([hidden])) div{grid-column:span 2}.big:has(#ownbox:not([hidden])) div:nth-child(n+4){grid-column:span 3}
 @media (min-width:700px),(orientation:landscape) and (max-height:500px){.big:has(#ownbox:not([hidden])){grid-template-columns:repeat(5,1fr)}.big:has(#ownbox:not([hidden])) div:nth-child(n){grid-column:auto}}
-.deg{font-style:normal}#units{display:grid;grid-template-columns:1fr 1fr;gap:8px}#units button{font-size:13px;padding:9px 4px;border-color:#444;color:#b0b0b0}
+.deg{font-style:normal}#ozs{width:100%;min-width:0;background:#000;color:#fff;border:1px solid #808080;border-radius:0;font:16px ui-monospace,Menlo,monospace;text-align:center;padding:9px 4px}#ozs::placeholder{color:#fff;opacity:1;font-size:13px}#ozs:focus::placeholder{color:#808080}
+#units{display:grid;grid-template-columns:1fr 1fr;gap:8px}#units button{font-size:13px;padding:9px 4px;border-color:#444;color:#b0b0b0}
 #past{display:block;text-align:center;color:#b0b0b0;padding:12px}#past[hidden]{display:none}
 </style></head><body>
 <header><span>SETH'S OPENROAST</span><span id="state">...</span></header>
@@ -124,8 +125,15 @@ function station(s,lost){
   for(const id of ['pick','oz','tube','roast'])$(id).hidden=!!s.teach;
   const row=$('marks');if(!row.children.length)for(const n of [...s.marks,'+0:30']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>n==='+0:30'?tell('more'):tell('mark',n);row.append(b)}
   // Not a question on top of the page: COOL has to stay in reach.
-  if(!$('less')){for(const [id,by] of [['less',-.5],['ozs',0],['plus',.5]]){const b=document.createElement('button');b.id=id;b.onclick=()=>{const t=last.station;if(metric.g)tell('grams',t.grams?Math.min(255,Math.max(50,t.grams+by*10)):113);else tell('ounces',t.ounces?Math.min(9,Math.max(2,t.ounces+by)):4)};row.append(b)}}
-  $('ozs').textContent=green(s)||'GREEN?';$('less').textContent=metric.g?'− 5 G':'− ½ OZ';$('plus').textContent=metric.g?'+ 5 G':'+ ½ OZ';$('less').disabled=$('plus').disabled=!s.ounces;
+  if(!$('less')){
+    for(const [id,by] of [['less',-.5],['ozs',0],['plus',.5]]){
+      const b=document.createElement(by?'button':'input');b.id=id;row.append(b);
+      if(by)b.onclick=()=>{const t=last.station;if(metric.g)tell('grams',Math.min(255,Math.max(50,t.grams+by*10)));else tell('ounces',Math.min(9,Math.max(2,t.ounces+by)))};
+      else{b.inputMode='decimal';b.enterKeyHint='done';b.onfocus=()=>{b.value=''};b.onkeydown=e=>{if(e.key==='Enter')b.blur()};
+        b.onblur=()=>{const v=parseFloat(b.value.replace(',','.'));if(v)tell(metric.g?'grams':'ounces',v);b.value=''}}
+    }}
+  const own=$('ozs');own.placeholder=green(last.station)||(metric.g?'GREEN GRAMS':'GREEN OZ');
+  $('less').textContent=metric.g?'− 5 G':'− ½ OZ';$('plus').textContent=metric.g?'+ 5 G':'+ ½ OZ';$('less').disabled=$('plus').disabled=!s.ounces;
   for(const b of row.children){b.className=last.events[b.textContent]!==undefined?'on':'';if(b.textContent==='+0:30')b.disabled=last.state!=='roasting'}
 }
 $('teach').onclick=()=>tell('teach',!last.station.teach);
