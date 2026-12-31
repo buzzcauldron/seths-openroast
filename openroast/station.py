@@ -314,7 +314,8 @@ class Station(QtCore.QObject):
         question['done'].set()
 
     def do(self, what, value=None):
-        actions = dict(load=self._load, ounces=self._ounces, tube=self._tube,
+        actions = dict(load=self._load, ounces=self._ounces,
+                       grams=self._grams, tube=self._tube,
                        roast=self._roast, cancel=self._cancel, mark=self._mark,
                        more=self._more, teach=self._teach, skip=self._skip)
         if not isinstance(what, str) or what not in actions:
@@ -348,6 +349,12 @@ class Station(QtCore.QObject):
             raise Refused('From 2 to 9 oz.')
         self._until = None
         green.setValue(value)
+
+    def _grams(self, value):
+        if type(value) not in (int, float) or not 50 <= value <= 255:
+            raise Refused('From 50 to 255 g.')
+        self._until = None
+        self.tab.set_grams(value)
 
     def _tube(self, on):
         self._only_idle()
@@ -409,7 +416,9 @@ class Station(QtCore.QObject):
         recipe = self.tab.recipes.get_current_recipe()
         return dict(waiting=round(self.waiting()), key=self.keys.present,
                     recipe=recipe.get('roastName') if recipe else None,
-                    ounces=self.tab.ounces(), tube=roasters.extension_tube(),
+                    ounces=self.tab.ounces(),
+                    grams=self.tab.grams or self.tab.ounces() and round(
+                        self.tab.ounces() * self.tab.OUNCE), tube=roasters.extension_tube(),
                     probe='used' if self.probe.active and
                     self.probe.temp is not None else
                     'silent' if self.probe.active or self.probe.found else

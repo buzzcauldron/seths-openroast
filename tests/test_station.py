@@ -100,7 +100,13 @@ class TestStation(Home):
         self.key()
         self.assertEqual(self.r.state, 'idle')
         self.assertEqual(self.tell('load', found[0]['id']), '')
+        self.assertEqual(self.tell('grams', 113), '')
+        state = self.s.state()
+        self.assertEqual((state['grams'], state['ounces']), (113, 4))
+        self.assertEqual(self.tab.graphWidget.notes['green'], '113')
+        self.assertIn('255', self.tell('grams', 400))
         self.assertEqual(self.tell('ounces', 5), '')
+        self.assertEqual(self.s.state()['grams'], 142)
         self.assertEqual(self.r.fan_speed, 7)
         self.key()
         self.assertEqual(self.r.state, 'idle')      # not without the phone

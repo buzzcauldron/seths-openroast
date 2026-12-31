@@ -865,7 +865,17 @@ class RoastTab(QtWidgets.QWidget):
         value = self.green.value()
         return value if value > self.green.minimum() else None
 
+    grams = None                # exactly, if that is what was entered
+
+    def set_grams(self, grams):
+        """The same as the ounces, which are rounded."""
+        self.green.setValue(grams / self.OUNCE)
+        self.grams = grams
+        self.graphWidget.notes.pop('green', None)
+        self.note_green()
+
     def set_green(self, _value=None):
+        self.grams = None
         ounces = self.ounces()
         self.recipes.set_batch(ounces)
         self.graphWidget.notes.pop('green', None)
@@ -882,7 +892,7 @@ class RoastTab(QtWidgets.QWidget):
     def note_green(self):
         if self.ounces() is not None:
             self.graphWidget.notes.setdefault(
-                'green', '%.0f' % (self.ounces() * self.OUNCE))
+                'green', '%.0f' % (self.grams or self.ounces() * self.OUNCE))
 
     def most_green(self):
         return (self.MOST_WITH_TUBE if roasters.extension_tube() else
