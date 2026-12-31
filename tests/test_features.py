@@ -209,10 +209,11 @@ class WithTab(Home):
         self.assertEqual(self.fans(), [9, 7, 9])
         self.assertEqual(self.g.notes['green'], '142')
         self.tab.green.setValue(3)          # from the recipe, not from 5 oz
-        self.assertEqual(self.fans(), [8, 5, 9])
-        self.assertEqual(self.r.fan_speed, 8)
+        self.assertEqual(self.fans(), [9, 6, 9])    # and never weaker
+        self.assertEqual(self.r.fan_speed, 9)
+        self.tab.green.setValue(6)
         self.load()                         # stays for the next recipe
-        self.assertEqual(self.fans(), [8, 5, 9])
+        self.assertEqual(self.fans(), [9, 8, 9])
         self.tab.green.setValue(self.tab.green.minimum())
         self.assertEqual(self.fans(), [9, 6, 9])
         self.assertNotIn('green', self.g.notes)
@@ -303,7 +304,9 @@ class WithTab(Home):
         self.tab.green.setValue(6)
         self.tab.load_recipe_into_roast_tab()
         self.assertEqual(self.times()[0], round(30 * 1.16))
-        self.past_roast('2026-01-03', '56.7', 60)       # nonsense has limits
+        self.past_roast('2026-01-03', '90', 470)        # fewer do not count
+        self.assertAlmostEqual(store.time_per_ounce('Java, lighter'), .08)
+        self.past_roast('2026-01-04', '198', 999)       # nonsense has limits
         self.assertLessEqual(store.time_per_ounce('Java, lighter'), .15)
 
     def test_behind(self):
@@ -338,6 +341,37 @@ class WithTab(Home):
         self.tab.clear_roast_tab_gui()                  # only in that roast
         self.assertEqual(self.times(), [299, 99, 60])
 
+    def test_a_small_batch_does_not_cover_the_probe(self):
+        self.past_roast('2026-01-01', '113.4', 400)
+        path = store.roasts()[0]
+        with open(path) as f:
+            text = f.read()
+        with open(path, 'w') as f:
+            f.write(text.replace('200,200,200,,300,', '200,200,200,,300,DRY END'))
+        self.load()
+        self.tab.recipes.load_recipe_json(dict(
+            self.tab.recipes.get_current_recipe(), roastName='Java, lighter'))
+        self.tab.load_recipe_into_roast_tab()
+        self.tab.green.setValue(3)
+        self.run_for(2)
+        self.g.events['CHARGE'] = 0
+        self.tab.expected_marks()
+        self.assertEqual(self.tab.expected_curve()[0][1], 0)
+        self.g.graphXValueList[:] = range(1, 251)
+        self.g.graphYValueList[:] = [t - 20.0 for t in range(1, 251)]
+        self.g.events['DRY END'] = 200
+        self.assertEqual(self.tab.expected_curve()[0][1], -20)
+        self.tab.green.setValue(4)              # no excuse with as many beans
+        self.assertEqual(self.tab.expected_curve()[0][1], 0)
+        # The guide is the latest of about that weight.
+        self.past_roast('2026-01-02', '113.4', 410)
+        self.past_roast('2026-01-03', '198', 420)
+        self.tab._expected = None, []
+        self.tab.expected_marks()
+        self.assertEqual(self.tab._guide()[1]['1C START'], 410)
+        self.tab.green.setValue(6.5)
+        self.assertEqual(self.tab._guide()[1]['1C START'], 420)
+
     def test_more_time_after_first_crack(self):
         self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
         self.load()
@@ -363,7 +397,7 @@ class WithTab(Home):
         self.assertEqual(self.times(), [round(was[0] * 1.2),
                                         round(was[1] * 1.2), was[2]])
         self.tab.green.setValue(2)
-        self.assertEqual(self.times()[0], round(was[0] * .8))
+        self.assertEqual(self.times()[0], was[0])
         self.tab.green.setValue(self.tab.green.minimum())
         self.assertEqual(self.times(), was)
         self.run_for(5)                     # only what is still to come

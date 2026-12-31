@@ -176,12 +176,12 @@ class TestStation(Home):
         for what in ('load', 'tube', 'roast'):
             self.assertIn('Not during', self.tell(what, found[1]['id']))
         fan = self.r.fan_speed
-        self.assertEqual(self.tell('ounces', 3), '')
+        self.assertEqual(self.tell('ounces', 5), '')
         self.assertEqual((self.tab.ounces(), self.r.state, self.r.fan_speed),
-                         (3, 'roasting', fan))
-        self.tab.next_section()                     # one less than for 4 oz
-        self.assertEqual(self.r.fan_speed, 4)
-        self.assertEqual(self.tab.graphWidget.notes['green'], '85')
+                         (5, 'roasting', fan))
+        self.tab.next_section()                     # one more than for 4 oz
+        self.assertEqual(self.r.fan_speed, 6)
+        self.assertEqual(self.tab.graphWidget.notes['green'], '142')
         self.s._started -= 5
         self.key()
         self.assertEqual(self.r.state, 'cooling')

@@ -174,7 +174,8 @@ def time_per_ounce(recipe):
     With few roasts it stays near the usual value."""
     known = [(green, marks['1C START']) for green, marks, _, aims in
              marks_before(recipe, 12)
-             if green and aims is None and '1C START' in marks]
+             if green and green >= 3.9 and aims is None and
+             '1C START' in marks]       # fewer beans are not faster
     if len(known) < 2:
         return None
     middle = sum(g for g, _ in known) / len(known)

@@ -29,7 +29,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 - The weight of the green coffee also changes how long a recipe takes, 10 % for an
   ounce (measured in two roasts), and a recipe learns its own value from its roasts. It
-  can be entered during a roast. Temperatures stay.
+  can be entered during a roast. Temperatures stay. Less than the recipe was made for
+  no longer makes the fan weaker: first crack came late and the probe read low.
+- The beans are compared with the earlier roast of the nearest weight. In a small batch
+  DRY END corrects for a probe that is not covered.
 
 ## [2.1.0-beta.7] - Unreleased
 

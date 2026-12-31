@@ -23,7 +23,8 @@ from openroast import sr700
 from openroast import sr900
 from openroast import store
 from openroast import suggest
-from openroast.controllers.recipe import (COOL_SECONDS, batch_of, time_for,
+from openroast.controllers.recipe import (COOL_SECONDS, USUAL_BATCH,
+                                          batch_of, time_for,
                                           validate_recipe)
 from openroast.views import customqtwidgets
 from openroast.views import roastdialogs
@@ -471,12 +472,48 @@ class RoastTab(QtWidgets.QWidget):
     def expected_curve(self):
         """[(second, deg F)] of the beans, from the latest roast that can tell.
         Call it after expected_marks()."""
-        for green, _, curve, targets in self._expected[1]:
-            if curve:
-                found = [(self._when(s, green, targets), t)
-                         for s, t in curve[::5]]
-                return [(s, t) for s, t in found if s is not None]
-        return []
+        known, low = self._guide(), self._reads_low()
+        if known is None:
+            return []
+        green, _, curve, targets = known
+        found = [(self._when(s, green, targets), t - low)
+                 for s, t in curve[::5]]
+        return [(s, t) for s, t in found if s is not None]
+
+    SAME_WEIGHT = 0.5           # ounces
+
+    def _guide(self):
+        """The earlier roast to compare the beans with: a probe reads lower in
+        a small batch, so that of the nearest weight, the latest of those."""
+        known = [roast for roast in self._expected[1] if roast[2]]
+        if not known:
+            return None
+        ounces = self.ounces()
+        if ounces is None:
+            return known[0]
+        return min(known, key=lambda roast: max(
+            self.SAME_WEIGHT, abs((roast[0] or USUAL_BATCH) - ounces)))
+
+    def _reads_low(self):
+        """Degrees that the probe reads too low because the batch is smaller
+        than that of the guide and may not cover it. DRY END, marked by the color,
+        tells."""
+        guide, graph = self._guide(), self.graphWidget
+        dry, ounces = graph.events.get('DRY END'), self.ounces()
+        if (guide is None or dry is None or ounces is None or
+                'DRY END' not in guide[1] or
+                ounces > (guide[0] or USUAL_BATCH) - self.SAME_WEIGHT):
+            return 0
+
+        def near(points, second):
+            temps = sorted(t for s, t in points
+                           if abs(s - second) <= 5 and t == t)
+            return temps[len(temps) // 2] if temps else None
+        now = near(zip(graph.graphXValueList, graph.graphYValueList), dry)
+        then = near(guide[2], guide[1]['DRY END'])
+        if now is None or then is None:
+            return 0
+        return min(50, max(0, then - now))
 
     def learn_time(self):
         """How much longer more beans take, from the roasts of this recipe."""
@@ -508,15 +545,16 @@ class RoastTab(QtWidgets.QWidget):
         latest = sorted(t for t in graph.graphYValueList[-7:] if t == t)
         ends = max((end for end, temp in graph.plan if temp is not None),
                    default=None)
-        known = [(marks['1C START'], curve, green) for green, marks, curve, _ in
-                 self._expected[1] if curve and '1C START' in marks]
-        if not (now and latest and ends and known) or now[0] < start + 180:
+        guide = self._guide()
+        if not (now and latest and ends and guide and '1C START' in guide[1]
+                ) or now[0] < start + 180:
             return None
-        crack, curve, green = known[0]
+        green, marks, curve, _ = guide
+        crack = marks['1C START']
         recipe = self.recipes.get_current_recipe()
         slower = time_for(self.ounces(), recipe=recipe) / (
             time_for(green, recipe=recipe))
-        beans = latest[len(latest) // 2]
+        beans = latest[len(latest) // 2] + self._reads_low()
         cooler = [s for s, t in curve if s <= crack and t < beans]
         if not cooler or cooler[-1] < 120:
             return None

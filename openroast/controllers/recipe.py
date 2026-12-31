@@ -15,7 +15,8 @@ MANUAL_LEAST = 180      # seconds that heat by hand begins with, at least
 USUAL_BATCH = 4.0       # ounces that a recipe is for, unless it says so
 # More beans follow the same air later. Measured on an SR700 with extension tube
 # in two roasts of one bean: first crack, always at the same bean temperature,
-# was 7:40 after the beans went in with 113 g and 8:36 with 149 g.
+# was 7:40 after the beans went in with 113 g and 8:36 with 149 g. With 90 g, a
+# weaker fan and a shorter climb it was 7:46: fewer beans are not faster.
 TIME_PER_OUNCE = 0.1
 MOST_TIME = 0.3
 
@@ -34,19 +35,20 @@ def time_for(ounces, made_for=USUAL_BATCH, recipe=None):
     more = (recipe or {}).get('timePerOunce')       # learned from its roasts
     if type(more) is not float or not 0 <= more <= 0.2:
         more = TIME_PER_OUNCE
-    return 1 + min(MOST_TIME, max(-MOST_TIME, more * (ounces - made_for)))
+    return 1 + min(MOST_TIME, max(0, more * (ounces - made_for)))
 
 
 def fit_batch(recipe, ounces, done=0, times=True):
     """The recipe for this weight of green coffee: for each ounce more the fan
-    is a step higher and the climb 10 % longer. Temperatures stay.
+    is a step higher and the climb 10 % longer. Temperatures stay. For less
+    than it was made for it stays as it is.
 
     ounces: None for the recipe as it was
     done: so many steps have begun, their time stays
     times: False to keep all times as they are now, for good"""
     recipe = json.loads(json.dumps(recipe))
     made_for = batch_of(recipe)
-    more = 0 if ounces is None else int(round(ounces - made_for))
+    more = 0 if ounces is None else max(0, int(round(ounces - made_for)))
     longer = time_for(ounces, made_for, recipe)
     recipe.pop('ounces', None)
     if ounces is not None:
