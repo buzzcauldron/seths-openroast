@@ -94,6 +94,8 @@ class TestStation(Home):
         found = json.loads(self.web('recipes')[1])
         self.assertEqual([r['name'] for r in found], ['Panama', 'Aaa'])
         self.assertEqual(found[0]['heat'], 122)
+        self.assertEqual((found[0]['bean'], found[0]['kind'],
+                          found[0]['roasted']), ('Panama', '', ''))
         self.assertIn('recipe', self.tell('roast'))
         self.key()
         self.assertEqual(self.r.state, 'idle')

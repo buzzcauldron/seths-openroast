@@ -273,8 +273,23 @@ class Station(QtCore.QObject):
 
     def recipes(self):
         """For the phone, called from its thread."""
-        return [dict(id=key, group=group, name=name, heat=heat)
-                for key, (group, name, heat, _) in find_recipes().items()]
+        roasted = {}            # recipe: day of its latest roast
+        for path in reversed(store.roasts()):
+            if os.path.exists(store.notes_path(path)):
+                name = store.read_notes(path).get('recipe')
+                if isinstance(name, str):
+                    roasted[name] = os.path.basename(path)[:19]
+        found = []
+        for key, (group, name, heat, recipe) in find_recipes().items():
+            # A title is the bean, a comma and what is special.
+            bean, _, kind = name.partition(',')
+            level = recipe.get('roastDescription')
+            level = level.get('roastType') if isinstance(level, dict) else None
+            found.append(dict(
+                id=key, group=group, name=name, heat=heat, bean=bean.strip(),
+                kind=kind.strip(), level=str(level or ''),
+                roasted=roasted.get(name, '')))
+        return found
 
     def ask(self, what, value):
         """A command of the phone, called from its thread. Returns why it was

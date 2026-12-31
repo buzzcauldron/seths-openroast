@@ -28,7 +28,9 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 #marks button.on,#station button.on{background:#fff;color:#000}
 #awake{position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 #list{position:fixed;inset:0;overflow:auto;background:#000;padding:calc(12px + env(safe-area-inset-top)) 14px 30px}
-#list button{font-size:15px;letter-spacing:0;text-align:left;padding:12px;margin-top:6px;border-color:#555}#list small{display:block;margin-top:16px}
+#list button{font-size:15px;letter-spacing:0;text-align:left;padding:12px;margin-top:6px;border-color:#555}#list small{display:block;margin-top:2px}
+.beans{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px;align-items:start}.beans section{border:1px solid #808080;padding:12px}.beans h2{font-size:16px;font-weight:400;line-height:1.3;overflow-wrap:anywhere}
+.sort{display:flex;gap:8px;margin-top:8px}#list .sort button{text-align:center;font-size:13px}#list .sort .on{background:#fff;color:#000}
 @media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
 .big:has(#ownbox:not([hidden])){grid-template-columns:repeat(6,1fr)}.big:has(#ownbox:not([hidden])) div{grid-column:span 2}.big:has(#ownbox:not([hidden])) div:nth-child(n+4){grid-column:span 3}
 @media (min-width:700px),(orientation:landscape) and (max-height:500px){.big:has(#ownbox:not([hidden])){grid-template-columns:repeat(5,1fr)}.big:has(#ownbox:not([hidden])) div:nth-child(n){grid-column:auto}}
@@ -94,7 +96,7 @@ function show(){
   $('cool').disabled=d.state!=='roasting';if(Date.now()>sure){$('cool').textContent=d.state==='cooling'?'COOLING':'COOL';$('cool').className=''}
   draw(d);
 }
-let told='',toldUntil=0,order=[];
+let told='',toldUntil=0,order=[],sorted='LATEST';
 async function tell(what,value){
   let why='NO CONNECTION TO THE ROASTING COMPUTER.';
   try{const a=await fetch('do',{method:'POST',headers:{'X-Openroast':'1'},body:JSON.stringify({do:what,value:value})});if(a.ok)why=(await a.json()).why}catch(e){}
@@ -124,9 +126,26 @@ $('pick').onclick=async()=>{
   const box=$('list');box.textContent='';box.hidden=false;
   const add=(text,go)=>{const b=document.createElement('button');b.textContent=text;b.onclick=go;box.append(b)};
   add('BACK',()=>box.hidden=true);
-  try{let group=null;for(const r of await(await fetch('recipes',{cache:'no-store'})).json()){
-    if(r.group!==group){group=r.group;const s=document.createElement('small');s.textContent=group.toUpperCase();box.append(s)}
-    add(r.name+'  '+clock(r.heat),()=>{box.hidden=true;tell('load',r.id)})}}catch(e){box.hidden=true;say('NO CONNECTION TO THE ROASTING COMPUTER.')}
+  try{
+    const all=await(await fetch('recipes',{cache:'no-store'})).json(),beans=new Map();
+    // One's own in a box for each bean, the others in one for each folder.
+    for(const r of all){const own=r.group==='My Recipes',key=own?r.bean:r.group;if(!beans.has(key))beans.set(key,{own,list:[],roasted:''});const b=beans.get(key);b.list.push(r);if(r.roasted>b.roasted)b.roasted=r.roasted}
+    const bar=document.createElement('div');bar.className='sort';box.append(bar);
+    const boxes=document.createElement('div');boxes.className='beans';box.append(boxes);
+    const el=(tag,text,to)=>{const e=document.createElement(tag);e.textContent=text;to.append(e);return e};
+    const fill=()=>{
+      boxes.textContent='';[...bar.children].forEach(b=>b.className=b.textContent===sorted?'on':'');
+      const latest=(a,b)=>a.roasted<b.roasted?1:a.roasted>b.roasted?-1:0,name=(a,b)=>a.localeCompare(b);
+      const rows=[...beans].sort(([a,x],[b,y])=>y.own-x.own||(sorted==='LATEST'?latest(x,y):0)||name(a,b));
+      for(const [bean,b] of rows){
+        const card=el('section','',boxes);el('h2',bean,card);
+        for(const r of b.list.slice().sort((x,y)=>(sorted==='LATEST'?latest(x,y):0)||name(x.name,y.name))){
+          const go=el('button',b.own?r.kind||r.name:r.name,card);
+          el('small',[r.level,clock(r.heat),r.roasted?'roasted '+r.roasted.slice(5,10).replace('-','/'):''].filter(Boolean).join(' · '),go);
+          go.onclick=()=>{box.hidden=true;tell('load',r.id)}}}};
+    for(const how of ['LATEST','A-Z'])el('button',how,bar).onclick=()=>{sorted=how;fill()};
+    fill();
+  }catch(e){box.hidden=true;say('NO CONNECTION TO THE ROASTING COMPUTER.')}
 };
 // The screen stays on: the proper way needs https, a playing video does not. It
 // has to begin with a tap, and ends 5 minutes after the last tap or roast.
