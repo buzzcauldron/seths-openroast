@@ -223,14 +223,16 @@ class WithTab(Home):
     def test_expected_marks(self):
         os.makedirs(store.roasts_folder(), exist_ok=True)
 
-        def past(day, recipe, green, marks):
+        def past(day, recipe, green, marks, target='300'):
             path = os.path.join(store.roasts_folder(), day + '_10-00-00.csv')
             with open(path, 'w') as f:
                 f.write('Seconds,Temperature,Smoothed,RoR,Target,Event\n')
                 for i in range(500):
-                    f.write('%d,300,300,,300,%s\n' % (i, marks.get(i, '')))
-            store.write_notes(path, dict(recipe=recipe, green=green))
-        past('2026-01-01', 'Java, smooth', '113.4',
+                    f.write('%d,%d,%d,,%s,%s\n' % (i, i, i, target,
+                                                   marks.get(i, '')))
+            store.write_notes(path, dict(recipe=recipe, green=green,
+                                         probes=2))
+        past('2026-01-01', 'Java, lighter', '113.4',
              {20: 'CHARGE', 220: 'DRY END', 420: '1C START'})
         past('2026-01-02', 'Kenya, smooth', '113.4',
              {20: 'CHARGE', 100: 'DRY END'})
@@ -238,12 +240,14 @@ class WithTab(Home):
         self.tab.recipes.load_recipe_json(dict(
             self.tab.recipes.get_current_recipe(), roastName='Java, lighter'))
         self.assertEqual(self.tab.expected_marks(), {})
-        self.run_for(1)                     # from the other Java
+        self.run_for(1)
         self.assertEqual(self.tab.expected_marks(),
                          {'DRY END': 225, '1C START': 425})
         self.tab.green.setValue(6)          # 12 % later
         self.assertEqual(self.tab.expected_marks(),
                          {'DRY END': 249, '1C START': 473})
+        shown = phone.snapshot(self.tab)['expects']
+        self.assertEqual((shown[0], shown[-1]), ((25, 20), (557, 495)))
         self.g.events['DRY END'] = 240
         self.g.events['CHARGE'] = 10
         self.assertEqual(phone.snapshot(self.tab)['expected'],
@@ -252,9 +256,42 @@ class WithTab(Home):
         self.assertEqual(self.tab.expected_marks(), {})
         past('2026-01-03', 'Java, lighter', None, {9: 'CHARGE', 309: 'DRY END'})
         self.run_for(1)                     # its own come first
-        self.assertEqual(store.marks_before('Java, lighter'),
-                         [(None, {'DRY END': 300})])
-        self.assertEqual(store.marks_before('Peru, City'), [])
+        found = store.marks_before('Java, lighter')
+        self.assertEqual(found[0][:2], (None, {'DRY END': 300}))
+        self.assertEqual(len(found[0][2]), 491)
+        path = store.roasts()[0]            # a probe above the beans
+        store.write_notes(path, dict(store.read_notes(path),
+                                     probe='not in the beans'))
+        self.assertEqual(store.marks_before('Java, lighter')[0][2], [])
+        # A bean that is new: from any other, by how hot the recipe is.
+        self.assertEqual(len(store.marks_before('Peru, City')), 1)
+        self.assertEqual(store.marks_before('Peru, City')[0][3][0],
+                         (-20, 300))    # not from the probe above the beans
+
+    def test_the_same_heat_in_another_recipe(self):
+        before = analysis.climb([(s, 300 + s // 30 * 10) for s in range(300)])
+        self.assertEqual((len(before), before[0]), (10, (14.5, 300)))
+        slower = [(s * 2, t) for s, t in before]
+        for second, there in ((100, 200), (14.5, 29), (10, 24.5),
+                              (300, 584.5)):
+            self.assertAlmostEqual(
+                analysis.when_as_hot(second, before, slower), there)
+        # It never gets that hot.
+        self.assertIsNone(analysis.when_as_hot(200, before, slower[:4]))
+
+    def test_more_time_after_first_crack(self):
+        self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
+        self.load()
+        self.run_for(5)
+        self.tab.eventButtons['1C START'].click()
+        self.assertEqual(self.tab.cools_at(), 45)
+        self.tab.moreButton.click()
+        self.assertEqual(self.tab.cools_at(), 75)
+        for _ in range(20):
+            self.tab.moreButton.click()
+        self.assertLessEqual(self.tab.cools_at(), 5 + 240)
+        self.tab.alarms.reset()
+        self.assertEqual(self.tab.alarms.cools_after_crack(), 40)
 
     def times(self):
         return [s['sectionTime']

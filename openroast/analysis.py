@@ -182,6 +182,43 @@ def same_plan(a, b, now, slack=5):
 EVENTS = ('CHARGE', 'DRY END', '1C START', '1C END', '2C START', 'DROP')
 
 
+def climb(targets):
+    """[(second, deg F)] through the middle of each step that is hotter."""
+    middles, first = [], 0
+    for i in range(1, len(targets) + 1):
+        if i == len(targets) or targets[i][1] != targets[first][1]:
+            temp = targets[first][1]
+            if not middles or temp > middles[-1][1]:
+                middles.append(((targets[first][0] + targets[i - 1][0]) / 2.0,
+                                temp))
+            first = i
+    return middles
+
+
+def when_as_hot(seconds, before, now):
+    """The second at which the climb 'now' is as hot as 'before' was then, None
+    if it never is."""
+    def between(x, points):
+        if x <= points[0][0]:
+            return points[0][1] + x - points[0][0]
+        for (a, b), (c, d) in zip(points, points[1:]):
+            if x <= c:
+                return b + (d - b) * (x - a) / (c - a)
+        return None
+    if seconds >= before[-1][0]:
+        temp, over = before[-1][1], seconds - before[-1][0]
+    elif seconds <= before[0][0]:
+        temp, over = before[0][1], seconds - before[0][0]
+    else:
+        temp, over = between(seconds, before), 0
+    if temp <= now[0][1]:
+        return now[0][0] + over
+    if temp > now[-1][1] + 5:
+        return None
+    at = between(temp, [(t, s) for s, t in now])
+    return (now[-1][0] if at is None else at) + over
+
+
 def zones(events, now):
     """[(name, begin, end)] of drying and browning as far as they are known:
     the one under way lasts until now."""

@@ -45,6 +45,7 @@ def describe(alarm):
 
 class Alarms(object):
     after_crack = None          # seconds, of the recipe: instead of the alarm
+    longer = 0                  # seconds more, asked for in this roast
 
     def __init__(self):
         self.rules = []
@@ -52,15 +53,19 @@ class Alarms(object):
 
     def in_use(self):
         """The alarms, with the time after first crack that the recipe has."""
-        if self.after_crack is None:
-            return self.rules
-        return [a for a in self.rules
-                if (a.when, a.action) != ('1C START', COOL)] + [
-                    Alarm('1C START', self.after_crack, COOL, '')]
+        rules = self.rules
+        if self.after_crack is not None:
+            rules = [a for a in rules
+                     if (a.when, a.action) != ('1C START', COOL)] + [
+                         Alarm('1C START', self.after_crack, COOL, '')]
+        return [a._replace(value=a.value + self.longer)
+                if (a.when, a.action) == ('1C START', COOL) else a
+                for a in rules] if self.longer else rules
 
     def reset(self):
         """For a new roast."""
         self._fired = set()
+        self.longer = 0
         self._last_temp = float('-inf')
         self._charged = False
 

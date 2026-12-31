@@ -123,20 +123,26 @@ COOLING = 180           # that is how long the roaster cools after we are gone
 def marks_before(recipe, longest=3):
     """When the beans were dry and cracked in the latest roasts of a recipe,
     or else of its bean: [(green ounces or None, {event: seconds after the
-    beans went in})]."""
-    same, others = [], []
+    beans went in}, [(seconds after that, bean temperature)], targets)],
+    latest first. There is no curve without a probe that was in the beans.
+    targets: [(seconds, deg F)] if it was another recipe, else None. For a bean
+    that is new, the latest roast of any with such a curve: how the heat rises
+    matters more than the bean."""
+    same, others, any_bean = [], [], []
     for path in roasts():
-        if len(same) == longest:
-            break
         if not os.path.exists(notes_path(path)):
             continue
         notes = read_notes(path)
         name = notes.get('recipe')
-        if not isinstance(name, str) or bean_in(name) != bean_in(recipe) or (
-                name != recipe and len(others) == longest):
+        if not isinstance(name, str):
+            continue
+        found = (same if name == recipe else
+                 others if bean_in(name) == bean_in(recipe) else any_bean)
+        if len(found) == (1 if found is any_bean else longest) or (
+                found is any_bean and notes.get('probes') != 2):
             continue
         try:
-            events = analysis.read_roast(path)[2]
+            seconds, temps, events = analysis.read_roast(path)
         except analysis.UNREADABLE:
             continue
         start = events.get('CHARGE')
@@ -145,9 +151,29 @@ def marks_before(recipe, longest=3):
             if events.get(n, start) > start}
         if marks:
             green = number(notes.get('green'))
-            (same if name == recipe else others).append(
-                (green / 28.35 if green else None, marks))
-    return same or others
+            curve = [] if (notes.get('probes') != 2 or
+                           notes.get('probe') == 'not in the beans') else [
+                (s - start, t) for s, t in zip(seconds, temps)
+                if start <= s <= events.get('DROP', seconds[-1]) and t == t]
+            if curve or found is not any_bean:
+                found.append((
+                    green / 28.35 if green else None, marks, curve,
+                    None if name == recipe else [
+                        (s - start, t) for s, t in targets(path)
+                        if s < events.get('DROP', seconds[-1])]))
+    found = same or others or any_bean
+    if not any(curve for _, _, curve, _ in found):      # only that from others
+        found = found + [(green, {}, curve, aims) for green, _, curve, aims in
+                         others + any_bean if curve][:1]
+    return found
+
+
+def targets(roast):
+    """[(second, deg F)] that a saved roast aimed at."""
+    with open(roast, encoding='utf-8-sig') as f:
+        return [(int(row['Seconds']), float(row['Target']))
+                for row in csv.DictReader(f)
+                if number(row.get('Target')) and row['Seconds'].isdigit()]
 
 
 def session_path():

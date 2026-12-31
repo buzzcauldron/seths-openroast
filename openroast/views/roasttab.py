@@ -433,18 +433,48 @@ class RoastTab(QtWidgets.QWidget):
             return {}
         if self._expected[0] != name:
             try:
-                self._expected = name, store.marks_before(name)
+                self._expected = name, [
+                    (green, marks, curve, targets and analysis.climb(targets))
+                    for green, marks, curve, targets in
+                    store.marks_before(name)]
             except Exception:
                 logging.exception('earlier roasts could not be read')
                 self._expected = name, []
-        found, start = {}, events.get('CHARGE', self.USUAL_CHARGE)
+        found = {}
         for event in ('DRY END', '1C START'):
-            times = sorted(
-                marks[event] * time_for(self.ounces()) / time_for(green)
-                for green, marks in self._expected[1] if event in marks)
+            times = [self._when(marks[event], green, targets)
+                     for green, marks, _, targets in self._expected[1]
+                     if event in marks]
+            times = sorted(t for t in times if t is not None)
             if times and event not in events:
-                found[event] = round(start + times[len(times) // 2])
+                found[event] = round(times[len(times) // 2])
         return found
+
+    def _when(self, seconds, green, targets):
+        """The second of this roast for one of an earlier one, both after the
+        beans went in."""
+        start = self.graphWidget.events.get('CHARGE', self.USUAL_CHARGE)
+        if targets:         # another recipe: when this one is as hot
+            now, plan = 0, []
+            for end, temp in self.graphWidget.plan:
+                if temp is not None:
+                    plan += [(now - start, temp), (end - start, temp)]
+                now = end
+            plan = analysis.climb(plan)
+            if plan:
+                at = analysis.when_as_hot(seconds, targets, plan)
+                return None if at is None else start + max(0, at)
+        return start + seconds * time_for(self.ounces()) / time_for(green)
+
+    def expected_curve(self):
+        """[(second, deg F)] of the beans, from the latest roast that can tell.
+        Call it after expected_marks()."""
+        for green, _, curve, targets in self._expected[1]:
+            if curve:
+                found = [(self._when(s, green, targets), t)
+                         for s, t in curve[::5]]
+                return [(s, t) for s, t in found if s is not None]
+        return []
 
     def use_after_crack(self):
         """A recipe may say how long after first crack it cools."""
@@ -1221,6 +1251,11 @@ class RoastTab(QtWidgets.QWidget):
             self.recipes.heat_again(*self._heat[:3], self.MORE)
             self.update_controllers()
         else:
+            at = self.cools_at()
+            if at is not None and at + self.MORE <= (
+                    self.graphWidget.events['1C START'] +
+                    self.LONGEST_AFTER_CRACK):
+                self.alarms.longer += self.MORE
             self.recipes.more_time(self.MORE)
             self.update_section_time()
 
