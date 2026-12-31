@@ -168,6 +168,28 @@ def marks_before(recipe, longest=3):
     return found
 
 
+def time_per_ounce(recipe):
+    """How much longer first crack takes with an ounce more, as a part of the
+    time with 4 oz, from the roasts of this recipe; None if they cannot tell.
+    With few roasts it stays near the usual value."""
+    known = [(green, marks['1C START']) for green, marks, _, aims in
+             marks_before(recipe, 12)
+             if green and aims is None and '1C START' in marks]
+    if len(known) < 2:
+        return None
+    middle = sum(g for g, _ in known) / len(known)
+    mean = sum(s for _, s in known) / len(known)
+    spread = sum((g - middle) ** 2 for g, _ in known)
+    if max(g for g, _ in known) - min(g for g, _ in known) < 0.7:
+        return None
+    slope = sum((g - middle) * (s - mean) for g, s in known) / spread
+    usual = mean + slope * (4 - middle)
+    if usual <= 0:
+        return None
+    found = min(0.15, max(0.03, slope / usual))
+    return round((found * (len(known) - 1) + 0.1) / len(known), 4)
+
+
 def targets(roast):
     """[(second, deg F)] that a saved roast aimed at."""
     with open(roast, encoding='utf-8-sig') as f:

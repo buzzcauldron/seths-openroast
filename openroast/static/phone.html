@@ -34,7 +34,7 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 @media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
 .big:has(#ownbox:not([hidden])){grid-template-columns:repeat(6,1fr)}.big:has(#ownbox:not([hidden])) div{grid-column:span 2}.big:has(#ownbox:not([hidden])) div:nth-child(n+4){grid-column:span 3}
 @media (min-width:700px),(orientation:landscape) and (max-height:500px){.big:has(#ownbox:not([hidden])){grid-template-columns:repeat(5,1fr)}.big:has(#ownbox:not([hidden])) div:nth-child(n){grid-column:auto}}
-.deg{font-style:normal}#last{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}#last[hidden]{display:none}#last small{grid-column:1/-1}
+.deg{font-style:normal}#extend{border-color:#e8b08a;color:#e8b08a;padding:14px 6px;font-size:14px}#extend[hidden]{display:none}#last{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}#last[hidden]{display:none}#last small{grid-column:1/-1}
 #ozs,#last input{width:100%;min-width:0;background:#000;color:#fff;border:1px solid #808080;border-radius:0;font:16px ui-monospace,Menlo,monospace;text-align:center;padding:9px 4px}#ozs::placeholder,#last input::placeholder{color:#fff;opacity:1;font-size:13px}#ozs:focus::placeholder,#last input:focus::placeholder{color:#808080}
 #units{display:grid;grid-template-columns:1fr 1fr;gap:8px}#units button{font-size:13px;padding:9px 4px;border-color:#444;color:#b0b0b0}
 #past{display:block;text-align:center;color:#b0b0b0;padding:12px}#past[hidden]{display:none}
@@ -48,6 +48,7 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 <canvas id="graph" role="img" aria-label="Temperature over time"></canvas>
 <div id="row"></div>
 <div id="station" hidden><button id="pick"></button><button id="oz"></button><button id="tube"></button><button id="teach">SET UP KEYS</button><button id="skip">SKIP</button><button id="roast">ROAST</button></div>
+<button id="extend" hidden></button>
 <div id="marks" hidden></div>
 <div id="last" hidden><small id="lastname"></small><input id="lastgreen"><input id="lastroasted"></div>
 <button id="cool" disabled>COOL</button>
@@ -125,6 +126,7 @@ function lastRoast(l){
 }
 function station(s,lost){lastRoast(!lost&&s&&last.state==='idle'&&!s.teach&&!s.waiting?s.last:null);
   const busy=last&&(last.state==='roasting'||last.state==='cooling');
+  const b=!lost&&s&&last.behind;$('extend').hidden=!b;if(b)$('extend').textContent='BEHIND: CRACK AT ~'+clock(b[0])+', COOLS AT '+clock(b[1])+'. TAP TO EXTEND '+clock(b[2]);
   $('station').hidden=!s||lost||busy;$('marks').hidden=!s||lost||!busy;
   $('cool').hidden=!!s&&!lost&&!busy;if(!s||lost||busy)$('list').hidden=true;
   if(!s||lost)return;
@@ -148,7 +150,7 @@ function station(s,lost){lastRoast(!lost&&s&&last.state==='idle'&&!s.teach&&!s.w
   for(const b of row.children){b.className=last.events[b.textContent]!==undefined?'on':'';if(b.textContent==='+0:30')b.disabled=last.state!=='roasting'}
 }
 $('teach').onclick=()=>tell('teach',!last.station.teach);
-$('skip').onclick=()=>tell('skip');
+$('skip').onclick=()=>tell('skip');$('extend').onclick=()=>tell('extend');
 $('tube').onclick=()=>tell('tube',!last.station.tube);
 $('roast').onclick=()=>tell(last.station.waiting?'cancel':'roast');
 $('oz').onclick=()=>{const t=prompt(metric.g?'Grams of green coffee':'Ounces of green coffee',(metric.g?last.station.grams:last.station.ounces)||'');if(t===null)return;const v=parseFloat(t.replace(',','.'));if(t.trim()==='')tell('ounces',null);else tell(metric.g?'grams':'ounces',v)};

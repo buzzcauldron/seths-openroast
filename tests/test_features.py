@@ -279,6 +279,65 @@ class WithTab(Home):
         # It never gets that hot.
         self.assertIsNone(analysis.when_as_hot(200, before, slower[:4]))
 
+    def past_roast(self, day, green, crack, recipe='Java, lighter'):
+        os.makedirs(store.roasts_folder(), exist_ok=True)
+        path = os.path.join(store.roasts_folder(), day + '_10-00-00.csv')
+        with open(path, 'w') as f:
+            f.write('Seconds,Temperature,Smoothed,RoR,Target,Event\n')
+            for i in range(crack + 60):
+                f.write('%d,%d,%d,,300,%s\n' % (
+                    i, i, i, {0: 'CHARGE', crack: '1C START'}.get(i, '')))
+        store.write_notes(path, dict(recipe=recipe, green=green, probes=2))
+
+    def test_the_time_for_an_ounce_is_learned(self):
+        self.assertIsNone(store.time_per_ounce('Java, lighter'))
+        self.past_roast('2026-01-01', '113.4', 400)
+        self.past_roast('2026-01-02', '119', 440)       # nearly the same
+        self.past_roast('2026-01-02', '170.1', 480, 'Java, smooth')
+        self.assertIsNone(store.time_per_ounce('Java, lighter'))
+        self.past_roast('2026-01-02', '170.1', 448)     # 6 % for each ounce
+        self.assertAlmostEqual(store.time_per_ounce('Java, lighter'), .08)
+        self.load()
+        self.tab.recipes.load_recipe_json(dict(
+            self.tab.recipes.get_current_recipe(), roastName='Java, lighter'))
+        self.tab.green.setValue(6)
+        self.tab.load_recipe_into_roast_tab()
+        self.assertEqual(self.times()[0], round(30 * 1.16))
+        self.past_roast('2026-01-03', '56.7', 60)       # nonsense has limits
+        self.assertLessEqual(store.time_per_ounce('Java, lighter'), .15)
+
+    def test_behind(self):
+        self.past_roast('2026-01-01', '113.4', 400)
+        self.load()
+        self.tab.recipes.load_recipe_json(dict(
+            roastName='Java, lighter', steps=[
+                dict(targetTemp=400, sectionTime=299, fanSpeed=9),
+                dict(targetTemp=450, sectionTime=99, fanSpeed=6),
+                dict(cooling=True, sectionTime=60, fanSpeed=9)]))
+        self.tab.load_recipe_into_roast_tab()
+        self.run_for(2)
+        self.assertIsNone(self.tab.behind())
+        self.g.events['CHARGE'] = 0
+        self.g.graphXValueList[:] = range(1, 251)
+        self.g.graphYValueList[:] = [245.0] * 250       # as it should be
+        self.g.plan = [(300, 400), (400, 450), (460, None)]
+        self.assertEqual(self.tab.behind(), (406, 400, 30))
+        self.g.graphYValueList[:] = [265.0] * 250       # ahead
+        self.assertIsNone(self.tab.behind())
+        self.g.graphYValueList[:] = [205.0] * 250       # 45 seconds behind
+        self.assertEqual(self.tab.behind(), (446, 400, 90))
+        self.assertEqual(self.tab.extend(), 90)
+        self.assertEqual(self.times(), [299, 189, 60])
+        self.tab._extended = self.tab.MOST_EXTENDED     # not without end
+        self.assertIsNone(self.tab.behind())
+        self.tab._extended = 0
+        self.g.plan = [(300, 400), (400, 450), (460, None)]
+        self.g.events['1C START'] = 249
+        self.assertIsNone(self.tab.behind())
+        self.r.state = 'idle'
+        self.tab.clear_roast_tab_gui()                  # only in that roast
+        self.assertEqual(self.times(), [299, 99, 60])
+
     def test_more_time_after_first_crack(self):
         self.tab.alarms.rules = [Alarm('1C START', 40, alarms.COOL, '')]
         self.load()

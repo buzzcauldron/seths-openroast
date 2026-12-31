@@ -317,7 +317,7 @@ class Station(QtCore.QObject):
         actions = dict(load=self._load, ounces=self._ounces,
                        grams=self._grams, weighed=self._weighed, tube=self._tube,
                        roast=self._roast, cancel=self._cancel, mark=self._mark,
-                       more=self._more, teach=self._teach, skip=self._skip)
+                       more=self._more, extend=self._extend, teach=self._teach, skip=self._skip)
         if not isinstance(what, str) or what not in actions:
             raise Refused('Unknown command.')
         actions[what](value)
@@ -443,6 +443,10 @@ class Station(QtCore.QObject):
         if self.tab.roaster.get_roaster_state() != 'roasting':
             raise Refused('Only while it is roasting.')
         self.tab.more_heat()
+
+    def _extend(self, _value):
+        if not self.tab.extend():
+            raise Refused('It is not behind any more.')
 
     def waiting(self):
         """Seconds left in which the key starts the heat, or 0."""

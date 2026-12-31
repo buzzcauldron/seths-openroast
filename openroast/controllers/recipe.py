@@ -27,12 +27,14 @@ def batch_of(recipe):
         USUAL_BATCH)
 
 
-def time_for(ounces, made_for=USUAL_BATCH):
+def time_for(ounces, made_for=USUAL_BATCH, recipe=None):
     """How much longer this weight takes than the usual one, 1 for as long."""
     if ounces is None:
         return 1
-    return 1 + min(MOST_TIME, max(-MOST_TIME,
-                                  TIME_PER_OUNCE * (ounces - made_for)))
+    more = (recipe or {}).get('timePerOunce')       # learned from its roasts
+    if type(more) is not float or not 0 <= more <= 0.2:
+        more = TIME_PER_OUNCE
+    return 1 + min(MOST_TIME, max(-MOST_TIME, more * (ounces - made_for)))
 
 
 def fit_batch(recipe, ounces, done=0, times=True):
@@ -45,7 +47,7 @@ def fit_batch(recipe, ounces, done=0, times=True):
     recipe = json.loads(json.dumps(recipe))
     made_for = batch_of(recipe)
     more = 0 if ounces is None else int(round(ounces - made_for))
-    longer = time_for(ounces, made_for)
+    longer = time_for(ounces, made_for, recipe)
     recipe.pop('ounces', None)
     if ounces is not None:
         recipe['ounces'] = ounces
@@ -308,6 +310,38 @@ class Recipe(object):
             self.roaster.fan_speed = fan
             self.roaster.time_remaining = seconds
             self.roaster.roast()
+
+    def learn(self, time_per_ounce):
+        """What the roasts of this recipe showed, or None. Before set_batch."""
+        with self._step_lock:
+            if self.check_recipe_loaded():
+                recipe = self._recipe()
+                recipe.pop('timePerOunce', None)
+                if time_per_ounce is not None:
+                    recipe['timePerOunce'] = time_per_ounce
+                self.load_recipe_json(recipe)
+
+    def longer_heat(self, seconds):
+        """The last step of the heat takes longer, in this roast. Returns if it
+        does."""
+        with self._step_lock:
+            if (not self.check_recipe_loaded() or self.manual.value or
+                    self.roaster.get_roaster_state() != 'roasting'):
+                return False
+            recipe, now = self._recipe(), self.currentRecipeStep.value
+            hot = [i for i, step in enumerate(recipe['steps'])
+                   if not step.get('cooling') and i >= now]
+            if not hot:
+                return False
+            if hot[-1] == now:
+                self.more_time(seconds)
+                return True
+            step = recipe['steps'][hot[-1]]
+            step.setdefault('recipeTime', step['sectionTime'])  # next time
+            step['sectionTime'] = min(LONGEST_STEP,
+                                      step['sectionTime'] + seconds)
+            self.load_recipe_json(recipe)
+            return True
 
     def set_batch(self, ounces):
         """Fit fan and time to the batch. In a roast, from the next step on."""

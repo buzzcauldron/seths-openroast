@@ -464,7 +464,9 @@ class RoastTab(QtWidgets.QWidget):
             if plan:
                 at = analysis.when_as_hot(seconds, targets, plan)
                 return None if at is None else start + max(0, at)
-        return start + seconds * time_for(self.ounces()) / time_for(green)
+        recipe = self.recipes.get_current_recipe()
+        return start + seconds * time_for(self.ounces(), recipe=recipe) / (
+            time_for(green, recipe=recipe))
 
     def expected_curve(self):
         """[(second, deg F)] of the beans, from the latest roast that can tell.
@@ -476,6 +478,66 @@ class RoastTab(QtWidgets.QWidget):
                 return [(s, t) for s, t in found if s is not None]
         return []
 
+    def learn_time(self):
+        """How much longer more beans take, from the roasts of this recipe."""
+        if not self.recipes.check_recipe_loaded():
+            return
+        learned, allowed = None, self.graphWidget.learning
+        name = self.recipes.get_current_recipe().get('roastName')
+        try:
+            if isinstance(name, str) and (allowed is None or allowed()):
+                learned = store.time_per_ounce(name)
+        except Exception:
+            logging.exception('earlier roasts could not be read')
+        self.recipes.learn(learned)
+
+    _extended = 0
+    MOST_EXTENDED = 240         # seconds in one roast
+
+    def behind(self):
+        """If the recipe would cool before first crack: (second at which that
+        is expected, second at which it cools, seconds that are missing). Else
+        None. From where the beans are on the curve of an earlier roast."""
+        graph = self.graphWidget
+        if (self.roaster.get_roaster_state() != 'roasting' or self.manual() or
+                '1C START' in graph.events or not graph.plan):
+            return None
+        self.expected_marks()
+        now, start = graph.graphXValueList[-1:], graph.events.get(
+            'CHARGE', self.USUAL_CHARGE)
+        latest = sorted(t for t in graph.graphYValueList[-7:] if t == t)
+        ends = max((end for end, temp in graph.plan if temp is not None),
+                   default=None)
+        known = [(marks['1C START'], curve, green) for green, marks, curve, _ in
+                 self._expected[1] if curve and '1C START' in marks]
+        if not (now and latest and ends and known) or now[0] < start + 180:
+            return None
+        crack, curve, green = known[0]
+        recipe = self.recipes.get_current_recipe()
+        slower = time_for(self.ounces(), recipe=recipe) / (
+            time_for(green, recipe=recipe))
+        beans = latest[len(latest) // 2]
+        cooler = [s for s, t in curve if s <= crack and t < beans]
+        if not cooler or cooler[-1] < 120:
+            return None
+        at = round(now[0] + max(0, crack - cooler[-1]) * slower)
+        missing = at + self.MORE // 2 - ends
+        most = self.MOST_EXTENDED - self._extended
+        if missing < 15 or most < self.MORE:
+            return None
+        return at, round(ends), min(most, 120, -(-missing // 30) * 30)
+
+    def extend(self):
+        """Heat so much longer as is missing. Returns the seconds."""
+        found = self.behind()
+        if found is None or not self.recipes.longer_heat(int(found[2])):
+            return 0
+        self._extended += int(found[2])
+        self.recreate_progress_bar()
+        self.update_section_time()
+        self.show_plan()
+        return int(found[2])
+
     def use_after_crack(self):
         """A recipe may say how long after first crack it cools."""
         recipe = self.recipes.get_current_recipe() if (
@@ -484,7 +546,8 @@ class RoastTab(QtWidgets.QWidget):
         if type(after) is int and 0 <= after <= self.LONGEST_AFTER_CRACK:
             # The same part of a roast that takes longer with more beans.
             self.alarms.after_crack = min(self.LONGEST_AFTER_CRACK, round(
-                after * time_for(self.ounces(), batch_of(recipe))))
+                after * time_for(
+                    self.ounces(), batch_of(recipe), recipe)))
         else:
             self.alarms.after_crack = None
 
@@ -1202,6 +1265,8 @@ class RoastTab(QtWidgets.QWidget):
         if self.manual():
             self.recipes.end_manual()
             self.show_manual()
+        self._extended = 0
+        self.learn_time()
         # A weight entered in the last roast is for all of the next one.
         self.recipes.set_batch(self.ounces())
         # Clear roast graph.
@@ -1218,6 +1283,7 @@ class RoastTab(QtWidgets.QWidget):
         if self.manual():
             self.recipes.end_manual()
             self.show_manual()
+        self.learn_time()
         self.recipes.set_batch(self.ounces())
         self.recipes.load_current_section()
         self.graphWidget.set_recipe(
