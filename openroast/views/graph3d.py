@@ -17,6 +17,8 @@ CALM = 60               # seconds to each side the rate is averaged over
 EVERY = 5               # seconds between the points of the target
 WIDE = 0.45             # half the width of the grid
 BEANS, AIR, ROASTER = '#cfa676', '#8fc1f5', '#f59a9a'
+# The latest roast is white with names in these colors, the earlier ones have:
+PAST = {BEANS: '#a8875f', AIR: '#6f97c2', ROASTER: '#c07a7a'}
 BRIGHT = {BEANS: 255, AIR: 201, ROASTER: 200}   # which name comes first
 
 
@@ -35,6 +37,7 @@ class Roast3D(vector.Drawing):
         self._cache = {}
         self._now = None            # (path, waypoints) of the current roast
         self._others = []           # [(name, path, waypoints)]
+        self._sensors = []          # of each: (color of its path, air, roaster)
         self._projected, self._target = [], []
         self._air = []              # beside the current path
         self._roaster = []          # its own sensor, which follows the target
@@ -119,36 +122,53 @@ class Roast3D(vector.Drawing):
                   for n, t in enumerate(line)]
         return Roast3D.calm(points)
 
+    @staticmethod
+    def _beside(path, seconds, air):
+        """It has the place of the beans in time and rate, so what is between
+        the two is how much hotter it is."""
+        if len(air) != len(seconds):
+            return []
+        temps = dict(zip(seconds, analysis.even(list(air), 10)))
+        return [(s, temps[s], r) for s, _, r in path if temps[s] == temps[s]]
+
+    @staticmethod
+    def _own(seconds, roaster, events):
+        """This one has a rate of its own: on the target it is on that line."""
+        if len(roaster) != len(seconds):
+            return []
+        return Roast3D.path(seconds, roaster, {
+            name: at for name, at in events.items() if name == 'DROP'})[0]
+
     def set_roasts(self, current, others, end, projected=(), target=((), ()),
                    air=(), roaster=(), probe=False):
         """current: (seconds, temperatures, events). others: the same after a
-        name. end: of the time axis. projected: [(second, temperature, rate)], the
+        name, if it is of a probe in the beans, and its air and roaster. end: of the time axis. projected: [(second, temperature, rate)], the
         projected rest. target: (seconds, temperatures), the target line. air and
         roaster: temperatures of these sensors, for each of the current seconds.
         probe: is the current one of a probe in the beans?"""
         self._probe = probe
         cache = {}
         self._others = []
-        for name, seconds, temps, events in others:
+        self._sensors = []
+        for name, seconds, temps, events, probe, warm, own in others:
             key = name, len(seconds), seconds[0]
-            cache[key] = self._cache.get(key) or self.path(seconds, temps, events)
-            if len(cache[key][0]) > 1:
-                self._others.append((name,) + cache[key])
+            if key not in self._cache:
+                path = self.path(seconds, temps, events)
+                self._cache[key] = path, (
+                    BEANS if probe else ROASTER,
+                    self._beside(path[0], seconds, warm),
+                    self._own(seconds, own, events))
+            cache[key] = self._cache[key]
+            if len(cache[key][0][0]) > 1:
+                self._others.append((name,) + cache[key][0])
+                self._sensors.append(cache[key][1])
         self._cache = cache
         path = self.path(*current)
         self._now = path if len(path[0]) > 1 else None
-        # It has the place of the beans in time and rate, so what is between the
-        # two is how much hotter it is.
-        self._air = []
-        if self._now and len(air) == len(current[0]):
-            temps = dict(zip(current[0], analysis.even(list(air), 10)))
-            self._air = [(s, temps[s], r) for s, _, r in path[0]
-                         if temps[s] == temps[s]]
-        # This one has a rate of its own: on the target it is on that line.
-        self._roaster = []
-        if self._now and len(roaster) == len(current[0]):
-            self._roaster = self.path(current[0], roaster, {
-                name: at for name, at in current[2].items() if name == 'DROP'})[0]
+        self._air = self._roaster = []
+        if self._now:
+            self._air = self._beside(path[0], current[0], air)
+            self._roaster = self._own(current[0], roaster, current[2])
         if self._target_for != target:
             self._target_for = target
             self._target = self.target_path(*target)
@@ -171,6 +191,7 @@ class Roast3D(vector.Drawing):
     def _scale(self, end):
         """The axes stay, unless a value would be outside."""
         paths = [other[1] + other[3] for other in self._others] + [
+            air + own for _, air, own in self._sensors] + [
             self._now[0] + self._now[2] + self._air + self._roaster if self._now else []]
         temps = [t for path in paths for _, t, _ in path]
         self.minutes = end / 60.0
@@ -290,7 +311,13 @@ class Roast3D(vector.Drawing):
 
         for i, (name, path, marks, cooling) in enumerate(self._others):
             level = 175 if name == 'REF' else max(75, 125 - 12 * i)
-            line([spot(p) for p in path + cooling], level)
+            color, air, own = self._sensors[i]
+            for points, of in ((own, ROASTER), (air, AIR)):
+                if len(points) > 1:
+                    line([spot(p) for p in points], level, color=PAST[of])
+            if name != 'REF':
+                color = PAST[color]
+            line([spot(p) for p in path + cooling], level, color=color)
             if '1C START' in marks:         # where the first crack was
                 at = spot(marks['1C START'])
                 painter.drawRect(QtCore.QRectF(at.x() - 1.5, at.y() - 1.5, 3, 3))
@@ -316,7 +343,7 @@ class Roast3D(vector.Drawing):
         path, marks, cooling = self._now
         line([ground(p) for p in path], 90)         # the shadow
         if len(self._roaster) > 1:
-            line([spot(p) for p in self._roaster], 120, color=ROASTER)
+            line([spot(p) for p in self._roaster], 220)
             texts.append((spot(self._roaster[-1]), 18, -30, 'ROASTER %.0f\u00b0' %
                           self._roaster[-1][1], ROASTER))
         if len(self._air) > 1:
@@ -325,18 +352,15 @@ class Roast3D(vector.Drawing):
                 if point[0] >= minute * 60:
                     minute = int(point[0] // 60) + 1
                     line([spot(beans[point[0]]), spot(point)], 85)
-            line([spot(p) for p in self._air], 190, color=AIR)
+            line([spot(p) for p in self._air], 220)
             above = self._air[-1][1] >= path[-1][1]
             texts.append((spot(self._air[-1]), 18, -14 if above else 40,
                           'AIR %.0f\u00b0' % self._air[-1][1], AIR))
         pen = vector.pen(255, 1.4)
-        # Without a probe it is the roaster's own sensor.
-        color = BEANS if self._probe else ROASTER
-        pen.setColor(QtGui.QColor(color))
         painter.setPen(pen)
         painter.drawPolyline(QtGui.QPolygonF([spot(p) for p in path]))
         if cooling:
-            line([spot(p) for p in path[-1:] + cooling], 200, color=color)
+            line([spot(p) for p in path[-1:] + cooling], 200)
         for name, point in marks.items():
             at = spot(point)
             line([at, ground(point)], 150, [1, 2])
@@ -352,7 +376,8 @@ class Roast3D(vector.Drawing):
         painter.setPen(vector.pen(255, 0.7))
         vector.sight(painter, spot(now), 6)
         texts.append((spot(now), 18, 22, '%s %.0f\u00b0' % (
-            'BEANS' if self._probe else 'ROASTER', now[1]), color))
+            'BEANS' if self._probe else 'ROASTER', now[1]),
+            BEANS if self._probe else ROASTER))
 
     def _draw_grid(self, painter, project, texts):
         painter.setPen(vector.pen(55))

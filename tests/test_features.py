@@ -31,7 +31,7 @@ from openroast import (alarms, analysis, phone, projection, roasters, sr700,
 from openroast.alarms import Alarm, Alarms
 from openroast.controllers.recipe import validate_recipe
 from openroast.qt import QtCore, QtWidgets
-from openroast.views import roastdialogs
+from openroast.views import graph3d, roastdialogs
 from openroast.views.mainwindow import MainWindow
 
 
@@ -1026,6 +1026,19 @@ class WithTab(Home):
         roast = page3d.read(paths[0], 2)
         self.assertEqual(len(roast['a']), roast['drop'])
         self.assertNotIn('o', roast)            # nothing was saved of it
+        # the live view has them too, of the earlier roasts
+        store.write_notes(paths[0], dict(recipe=bean + ', City', probes=2))
+        self.g.notes['bean'] = bean
+        self.g.show_view('3D')
+        self.run_for(20)
+        self.assertEqual(len(self.g.view3d._others), 2)
+        color, air, own = self.g.view3d._sensors[0]
+        self.assertEqual((color, air[-1][1], own),
+                         (graph3d.BEANS, 250.5, []))
+        self.assertEqual(self.g.view3d._sensors[1],
+                         (graph3d.ROASTER, [], []))
+        self.g.view3d.resize(500, 400)
+        self.g.view3d.grab()
 
     def test_names_stay_with_their_lines(self):
         order = analysis.in_order((), dict(BEANS=300, AIR=280, ROASTER=340))

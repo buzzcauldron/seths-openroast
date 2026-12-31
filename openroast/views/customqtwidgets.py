@@ -64,6 +64,7 @@ class RoastGraphWidget():
         # of the sensor that controls the heat, if that is not the curve
         self.builtInTracker = analysis.RorTracker()
         self.reference = None           # (seconds, temperatures, events)
+        self.reference_probe = False    # of a probe in the beans?
         self.view = 'DETAIL'
         self.length = analysis.LENGTH   # of the time axis, in seconds
         self.viewChanged = None         # called with the name of the view
@@ -533,16 +534,21 @@ class RoastGraphWidget():
             path = os.path.join(folder, name)
             if not name.endswith('.csv') or path == self.autosavePath:
                 continue
-            if not os.path.exists(store.notes_path(path)) or not store.same_bean(
-                    store.bean_of(store.read_notes(path)), bean):
+            if not os.path.exists(store.notes_path(path)):
+                continue
+            notes = store.read_notes(path)
+            if not store.same_bean(store.bean_of(notes), bean):
                 continue
             try:
                 seconds, temps, events = analysis.read_roast(path)
+                probes = notes.get('probes')
+                more = (analysis.read_sensors(path, seconds) if probes == 2
+                        else ((), ()))
             except analysis.UNREADABLE:
                 continue
             # 2026-12-28_14-05-09.csv is shown as 12-28 14:05
             found.append((name[5:16].replace('_', ' ')[:8] + ':' + name[14:16],
-                          seconds, temps, events))
+                          seconds, temps, events, bool(probes)) + more)
             if len(found) == self.EARLIER_ROASTS:
                 break
         return found
@@ -555,7 +561,8 @@ class RoastGraphWidget():
                 shift = seconds[0] - self.reference[0][0]
                 others.insert(0, ('REF', seconds, temps, {
                     name: at + shift
-                    for name, at in self.reference[2].items()}))
+                    for name, at in self.reference[2].items()},
+                    self.reference_probe, (), ()))
             self.view3d.set_roasts(
                 (self.graphXValueList, self.graphYValueList, self.events),
                 others, self._time_end(), self._projected,
@@ -857,6 +864,9 @@ class RoastGraphWidget():
         # Files count from 0, the graph from 1.
         self.reference = ([s + 1 for s in seconds], temps,
                           {name: s + 1 for name, s in events.items()})
+        self.reference_probe = bool(
+            os.path.exists(store.notes_path(file_name)) and
+            store.read_notes(file_name).get('probes'))
         self.graph_draw()
 
     def open_reference(self):

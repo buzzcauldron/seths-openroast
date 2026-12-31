@@ -333,6 +333,15 @@ def read_roast(path):
         return read_log(f)
 
 
+def read_sensors(path, seconds):
+    """(air, roaster's own sensor) of a roast with two probes, for each of these
+    seconds. Not a number where there is none."""
+    with open(path, encoding='utf-8-sig') as f:
+        rows = {float(row['Seconds']): row for row in csv.DictReader(f)}
+    return tuple([float(rows.get(s, {}).get(column) or 'nan') for s in seconds]
+                 for column in ('Air', 'Sensor'))
+
+
 if __name__ == '__main__':
     s = LiveSmoother()
     out = [s.process(v) for v in (300, 301, 302, 380, 380, 304, 305, None, 0, 306)]
