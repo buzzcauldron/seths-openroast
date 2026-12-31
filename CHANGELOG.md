@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - branch pi
+## [Unreleased]
 
 ### Added
 - A Raspberry Pi as roasting computer, see `pi/README.md`: the phone chooses the recipe,
