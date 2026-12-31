@@ -23,6 +23,7 @@ except ImportError:         # Windows
     pty = None
 
 from tests.test_roasttab import FakeRoaster, app, build
+from openroast import artisan
 from openroast import awake
 from openroast import page3d
 from openroast import (alarms, analysis, phone, projection, roasters, sr700,
@@ -774,6 +775,29 @@ class WithTab(Home):
         roast = page3d.read(paths[0], 2)
         self.assertEqual(len(roast['a']), roast['drop'])
         self.assertNotIn('o', roast)            # nothing was saved of it
+
+    def test_roasts_for_artisan(self):
+        self.saved_roasts(1)
+        path = os.path.join(store.roasts_folder(), '2026-01-02_09-30-00.csv')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('Seconds,Temperature,Target,Event,Air,Sensor,Heat,Fan\n'
+                    '0,200.0,350,CHARGE,,210,8,9\n'
+                    '1,201.5,350,1C START,240.25,212,7,9\n'
+                    '2,,350,DROP,241,213,0,9\n'
+                    '3,203,,1C END,241,214,0,9\n')
+        store.write_notes(path, dict(recipe='Java/smooth'))
+        self.assertEqual(artisan.write_all(), 2)
+        with open(os.path.join(artisan.folder(), '2026-01-02_09-30-00 '
+                               'Java_smooth.csv'), encoding='utf-8') as f:
+            rows = list(csv.reader(f, delimiter='\t'))
+        self.assertEqual(rows[0], [
+            'Date:02.01.2026', 'Unit:F', 'CHARGE:00:00', 'TP:00:00',
+            'DRYe:00:00', 'FCs:00:01', 'FCe:00:00', 'SCs:00:00', 'SCe:00:00',
+            'DROP:00:02', 'COOL:00:00', 'Time:09:30'])
+        self.assertEqual(rows[3], ['00:01', '00:01', '240.2', '201.5', 'FCs',
+                                   '212.0', '350.0', '70.0', '90.0'])
+        self.assertEqual(rows[4][2:4], ['241.0', '-1'])     # no reading
+        self.assertEqual({len(row) for row in rows[1:]}, {9})
 
     def test_pages_for_the_phone(self):
         server = phone.Phone()

@@ -12,6 +12,7 @@ from openroast.qt import QtCore
 from openroast.qt import QtWidgets
 from openroast.qt import QAction
 
+from openroast import artisan
 from openroast import phone
 from openroast import roasters
 from openroast import thermometer
@@ -96,6 +97,10 @@ class MainWindow(QtWidgets.QMainWindow):
             statusTip="Save the roast graph as a csv",
             triggered=self.roast.save_roast_graph_csv)
 
+        self.artisanAct = QAction("Save All Roasts for &Artisan", self,
+            statusTip="In Artisan: File > Import > Artisan CSV",
+            triggered=self.save_for_artisan)
+
         self.openReferenceAct = QAction("&Open Reference Roast", self,
             shortcut=QtGui.QKeySequence("Ctrl+O"),
             statusTip="Show an earlier roast behind this one",
@@ -155,6 +160,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.fileMenu.addSeparator()
         self.fileMenu.addAction(self.saveRoastGraphAct)
         self.fileMenu.addAction(self.saveRoastGraphCSVAct)
+        self.fileMenu.addAction(self.artisanAct)
         self.fileMenu.addSeparator()
 
         # Create roast menu.
@@ -329,6 +335,16 @@ class MainWindow(QtWidgets.QMainWindow):
         roasters.save_model(action.data())
         QtWidgets.QMessageBox.information(self, "Roaster changed",
             "Restart Openroast to use the " + action.text() + ".")
+
+    def save_for_artisan(self):
+        try:
+            count = artisan.write_all()
+        except OSError as error:
+            QtWidgets.QMessageBox.warning(self, 'Not saved', str(error))
+            return
+        QtWidgets.QMessageBox.information(
+            self, 'Roasts for Artisan', '%d roasts are in\n%s\n\nIn Artisan: '
+            'File > Import > Artisan CSV' % (count, artisan.folder()))
 
     def suggest(self):
         if self.roast.check_roaster_status():

@@ -8,6 +8,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - A Raspberry Pi as roasting computer, see `pi/README.md`: the phone chooses the recipe,
   starts and marks, and a USB key at the roaster starts the heat and cools. Tried only
   with the simulated roaster.
+- File > Save All Roasts for Artisan. Artisan reads them with File > Import > Artisan
+  CSV: beans, air, the roaster's sensor, the recipe, heat, fan and the marks.
 - A second probe, in the air, on the same Arduino or on one of its own (CS on pin
   10; that of the beans is on pin 9). The graph and the
   phone then have three curves with their names: BEANS, AIR and ROASTER, the sensor that
