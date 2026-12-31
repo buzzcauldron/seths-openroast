@@ -21,7 +21,7 @@ def folder():
 
 def read(path, probes=1):
     """What the page needs of a roast, None if there is not enough. With two
-    probes also the air, which has no curve of its own with one."""
+    probes also the air and the roaster's own sensor."""
     with open(path, encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     temps = [store.number(row['Temperature'] or None) for row in rows]
@@ -42,9 +42,11 @@ def read(path, probes=1):
             if name in ('CHARGE', 'DRY END', '1C START', '1C END'):
                 events[name] = i
     at = os.path.basename(path)             # 2026-12-28_14-05-09.csv
-    air = [store.number(row.get('Air') or None) for row in rows[:drop]]
-    more = {} if probes != 2 else dict(
-        a=[None if t is None else round(t) for t in air])
+    more = {}
+    for key, column in (('a', 'Air'), ('o', 'Sensor')) if probes == 2 else ():
+        found = [store.number(row.get(column) or None) for row in rows[:drop]]
+        if any(t is not None for t in found):
+            more[key] = [None if t is None else round(t) for t in found]
     return dict(more, name=at[5:10] + ' ' + at[11:16].replace('-', ':'),
                 t=[round(t) for t in temps[:drop + COOLING]],
                 g=[int(t) for t in targets[:drop]], drop=drop, ev=events)

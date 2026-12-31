@@ -34,7 +34,8 @@ class Roast3D(vector.Drawing):
         self._now = None            # (path, waypoints) of the current roast
         self._others = []           # [(name, path, waypoints)]
         self._projected, self._target = [], []
-        self._air = []              # above the current path
+        self._air = []              # beside the current path
+        self._roaster = []          # its own sensor, which follows the target
         self._target_for = None
         self.setToolTip('Time, temperature and rate of rise (two-minute '
                         'average). Drag to turn, '
@@ -116,11 +117,11 @@ class Roast3D(vector.Drawing):
         return Roast3D.calm(points)
 
     def set_roasts(self, current, others, end, projected=(), target=((), ()),
-                   air=()):
+                   air=(), roaster=()):
         """current: (seconds, temperatures, events). others: the same after a
         name. end: of the time axis. projected: [(second, temperature, rate)], the
-        projected rest. target: (seconds, temperatures), the target line. air: its
-        temperature, for each of the current seconds."""
+        projected rest. target: (seconds, temperatures), the target line. air and
+        roaster: temperatures of these sensors, for each of the current seconds."""
         cache = {}
         self._others = []
         for name, seconds, temps, events in others:
@@ -138,6 +139,11 @@ class Roast3D(vector.Drawing):
             temps = dict(zip(current[0], analysis.even(list(air), 10)))
             self._air = [(s, temps[s], r) for s, _, r in path[0]
                          if temps[s] == temps[s]]
+        # This one has a rate of its own: on the target it is on that line.
+        self._roaster = []
+        if self._now and len(roaster) == len(current[0]):
+            self._roaster = self.path(current[0], roaster, {
+                name: at for name, at in current[2].items() if name == 'DROP'})[0]
         if self._target_for != target:
             self._target_for = target
             self._target = self.target_path(*target)
@@ -160,7 +166,7 @@ class Roast3D(vector.Drawing):
     def _scale(self, end):
         """The axes stay, unless a value would be outside."""
         paths = [other[1] + other[3] for other in self._others] + [
-            self._now[0] + self._now[2] + self._air if self._now else []]
+            self._now[0] + self._now[2] + self._air + self._roaster if self._now else []]
         temps = [t for path in paths for _, t, _ in path]
         self.minutes = end / 60.0
         self.low = analysis.axis_start(analysis.TEMPS[0], temps, 50)
@@ -297,6 +303,10 @@ class Roast3D(vector.Drawing):
 
         path, marks, cooling = self._now
         line([ground(p) for p in path], 90)         # the shadow
+        if len(self._roaster) > 1:
+            line([spot(p) for p in self._roaster], 120)
+            texts.append((spot(self._roaster[-1]), 18, -30, 'ROASTER %.0f\u00b0' %
+                          self._roaster[-1][1], 145))
         if len(self._air) > 1:
             beans, minute = {p[0]: p for p in path}, 0
             for point in self._air:             # a rung for each minute

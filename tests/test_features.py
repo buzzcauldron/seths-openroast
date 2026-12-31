@@ -458,6 +458,7 @@ class WithTab(Home):
         json.dumps(phone.snapshot(self.tab)['owns'])
         graph.show_view('3D')
         self.assertEqual(graph.view3d._air[-1][1], 350)
+        self.assertGreater(len(graph.view3d._roaster), 1)
         graph.view3d.resize(500, 400)
         graph.view3d.grab()
         graph.show_view('STANDARD')
@@ -762,8 +763,17 @@ class WithTab(Home):
         self.assertEqual(len(os.listdir(page3d.folder())), 2)
         # the air only with two probes, else it is the roaster's sensor
         self.assertNotIn('a', page3d.read(paths[0], 1))
-        self.assertEqual(len(page3d.read(paths[0], 2)['a']),
-                         page3d.read(paths[0])['drop'])
+        with open(paths[0], encoding='utf-8') as f:
+            rows = list(csv.DictReader(f))
+        for row in rows:
+            row.update(Air='250.5', Sensor='')
+        with open(paths[0], 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        roast = page3d.read(paths[0], 2)
+        self.assertEqual(len(roast['a']), roast['drop'])
+        self.assertNotIn('o', roast)            # nothing was saved of it
 
     def test_pages_for_the_phone(self):
         server = phone.Phone()

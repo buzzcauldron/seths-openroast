@@ -546,7 +546,8 @@ class RoastGraphWidget():
                 (self.graphXValueList, self.graphYValueList, self.events),
                 others, self._time_end(), self._projected,
                 self._target_steps(),
-                self.airValueList if self.two_probes else ())
+                self.airValueList if self.two_probes else (),
+                self._own_curve() if self.two_probes else ())
 
     def set_recipe(self, title):
         """The recipe that was loaded. A bean typed in the notes stays."""
