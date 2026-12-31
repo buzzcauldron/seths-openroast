@@ -314,7 +314,8 @@ class Roast3D(vector.Drawing):
                     minute = int(point[0] // 60) + 1
                     line([spot(beans[point[0]]), spot(point)], 85)
             line([spot(p) for p in self._air], 190)
-            texts.append((spot(self._air[-1]), 18, -14,
+            above = self._air[-1][1] >= path[-1][1]
+            texts.append((spot(self._air[-1]), 18, -14 if above else 40,
                           'AIR %.0f\u00b0' % self._air[-1][1], 200))
         painter.setPen(vector.pen(255, 1.1))
         painter.drawPolyline(QtGui.QPolygonF([spot(p) for p in path]))

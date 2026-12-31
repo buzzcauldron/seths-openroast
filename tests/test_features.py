@@ -445,11 +445,13 @@ class WithTab(Home):
                                delta=5)
         self.assertEqual(len(graph.roasterLine.get_xdata()), 0)
         self.assertNotIn('owns', phone.snapshot(self.tab))
+        self.assertNotIn('own', phone.snapshot(self.tab))
         self.tab.clear_roast()
         probe.two = True
         self.run_for(30)
         self.assertEqual(self.tab.temperatures(), (300, 350))
         self.assertEqual(len(graph.roasterLine.get_xdata()), 30)
+        self.assertEqual(len(graph.roasterMark.get_xdata()), 1)
         self.assertIn('AIR +50', graph.readoutLabel.text())
         texts = [mark.get_text() for mark in graph._marks
                  if hasattr(mark, 'get_text')]
@@ -457,6 +459,8 @@ class WithTab(Home):
                          {'BEANS', 'AIR', 'ROASTER'})
         self.assertIsNone(graph.graphAxes.get_legend())     # no recipe
         json.dumps(phone.snapshot(self.tab)['owns'])
+        self.assertEqual(phone.snapshot(self.tab)['own'],
+                         self.r.current_temp)
         graph.show_view('3D')
         self.assertEqual(graph.view3d._air[-1][1], 350)
         self.assertGreater(len(graph.view3d._roaster), 1)
@@ -775,6 +779,16 @@ class WithTab(Home):
         roast = page3d.read(paths[0], 2)
         self.assertEqual(len(roast['a']), roast['drop'])
         self.assertNotIn('o', roast)            # nothing was saved of it
+
+    def test_names_stay_with_their_lines(self):
+        order = analysis.in_order((), dict(BEANS=300, AIR=280, ROASTER=340))
+        self.assertEqual(order, ['AIR', 'BEANS', 'ROASTER'])
+        for beans, air, first in ((300, 302, 'AIR'), (300, 305, 'BEANS'),
+                                  (300, 297, 'BEANS'), (300, 290, 'AIR')):
+            order = analysis.in_order(order, dict(BEANS=beans, AIR=air,
+                                                  ROASTER=340))
+            self.assertEqual(order[0], first)
+        self.assertEqual(analysis.in_order(order, dict(BEANS=1)), ['BEANS'])
 
     def test_roasts_for_artisan(self):
         self.saved_roasts(1)

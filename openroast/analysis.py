@@ -136,6 +136,22 @@ def even(values, reach=8):
     return result[::-1]
 
 
+def in_order(before, values, close=4):
+    """The names of the values from the lowest to the highest. Those that are
+    close stay as they were, or they would change places again and again."""
+    order = [name for name in before if name in values]
+    order += sorted((name for name in values if name not in order),
+                    key=values.get)
+    if len(order) != len(before):
+        return sorted(values, key=values.get)
+    for _ in order:
+        for i in range(len(order) - 1):
+            a, b = order[i:i + 2]
+            if values[a] > values[b] + close:
+                order[i:i + 2] = b, a
+    return order
+
+
 def runs(targets):
     """[(end, target)] of a list with a target, or NaN, for every second."""
     result = []

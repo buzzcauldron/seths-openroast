@@ -186,6 +186,7 @@ def snapshot(tab):
     if graph.two_probes or tab.two_probes():
         more.update(
             # the air is a probe's, and the roaster has a curve of its own
+            own=roaster.current_temp,
             airs=points(graph.graphXValueList, graph.airValueList, 3),
             owns=points(graph.graphXValueList, graph._own_curve(), 3))
     return dict(

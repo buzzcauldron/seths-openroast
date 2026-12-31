@@ -196,6 +196,9 @@ class RoastGraphWidget():
         # a sight on the latest reading
         self.sight, = ax.plot([], [], color=WHITE, marker='s', markersize=11,
             markerfacecolor='none', markeredgewidth=0.9, linestyle='none')
+        self.roasterMark, = ax.plot([], [], color=GRAY, marker='^',
+            markersize=8, markerfacecolor='none', markeredgewidth=0.9,
+            linestyle='none')
         self.sightCross, = ax.plot([], [], color=WHITE, marker='+',
             markersize=20, markeredgewidth=0.7, linestyle='none')
         self.rorLine, = ror.plot([], [], color=WHITE, linewidth=1.2)
@@ -261,6 +264,8 @@ class RoastGraphWidget():
         """Were there two in this roast, besides the roaster's sensor?"""
         return self.notes.get('probes') == 2
 
+    _order = ()                 # of the names on the curves, from below
+
     def _own_curve(self):
         """Of the roaster's sensor, averaged: it swings."""
         return analysis.even([NAN if t is None else t for t in
@@ -277,13 +282,20 @@ class RoastGraphWidget():
         points = 72.0 / self.graphFigure.dpi
         unit = box.height * points / (high - low)       # points per degree
         left = (1 - now / ax.get_xlim()[1]) * box.width * points < 85
-        # Next to the lines that go on from there, not on them.
-        found = sorted((value * unit + aside, value, name)
-                       for name, value, aside in (
-                           ('BEANS', self.graphYValueList[-1], -14),
-                           ('AIR', self.airValueList[-1], 0),
-                           ('ROASTER', self._own_curve()[-1], 24))
-                       if value == value)
+        values = {name: value for name, value in (
+            ('BEANS', self.graphYValueList[-1]), ('AIR', self.airValueList[-1]),
+            ('ROASTER', self._own_curve()[-1])) if value == value}
+        self._order = analysis.in_order(self._order, values)
+        # The lowest below its line and the highest above: the lines go on from
+        # there, and the target is close to that of the roaster.
+        found = []
+        for i, name in enumerate(self._order):
+            aside = 0
+            if i == 0:
+                aside = -14
+            elif i == len(self._order) - 1:
+                aside = 24 if name == 'ROASTER' else 14
+            found.append((values[name] * unit + aside, values[name], name))
         at = float('-inf')
         for place, value, name in found:
             at = max(place, at + 13)
@@ -459,6 +471,7 @@ class RoastGraphWidget():
         self.airLine.set_data(x, even(self.airValueList))
         own = self._own_curve() if self.two_probes else []
         self.roasterLine.set_data(x if own else [], own)
+        self.roasterMark.set_data(x[-1:] if own else [], own[-1:])
         self.rorLine.set_data(x, even(self.rorValueList, 12))
         self._draw_levels()
         ref_x, ref_y = self._aligned_reference() if self.reference else ([], [])
@@ -496,7 +509,7 @@ class RoastGraphWidget():
             self.graphAxes.tick_params(labelbottom=not detail)
             self.rorAxes.set_visible(detail)
             for line in (self.targetLine, self.airLine, self.projectedLine,
-                         self.roasterLine,
+                         self.roasterLine, self.roasterMark,
                          self.sight, self.sightCross):
                 line.set_visible(detail)
             self._fit_margins()
