@@ -23,7 +23,7 @@ from openroast import sr700
 from openroast import sr900
 from openroast import store
 from openroast import suggest
-from openroast.controllers.recipe import (COOL_SECONDS, time_for,
+from openroast.controllers.recipe import (COOL_SECONDS, batch_of, time_for,
                                           validate_recipe)
 from openroast.views import customqtwidgets
 from openroast.views import roastdialogs
@@ -481,9 +481,12 @@ class RoastTab(QtWidgets.QWidget):
         recipe = self.recipes.get_current_recipe() if (
             self.recipes.check_recipe_loaded()) else {}
         after = recipe.get('coolAfterCrack')
-        self.alarms.after_crack = after if (
-            type(after) is int and
-            0 <= after <= self.LONGEST_AFTER_CRACK) else None
+        if type(after) is int and 0 <= after <= self.LONGEST_AFTER_CRACK:
+            # The same part of a roast that takes longer with more beans.
+            self.alarms.after_crack = min(self.LONGEST_AFTER_CRACK, round(
+                after * time_for(self.ounces(), batch_of(recipe))))
+        else:
+            self.alarms.after_crack = None
 
     def cools_at(self):
         """The second at which an alarm ends the heat after first crack."""

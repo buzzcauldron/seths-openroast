@@ -243,15 +243,15 @@ class WithTab(Home):
         self.run_for(1)
         self.assertEqual(self.tab.expected_marks(),
                          {'DRY END': 225, '1C START': 425})
-        self.tab.green.setValue(6)          # 12 % later
+        self.tab.green.setValue(6)          # 20 % later
         self.assertEqual(self.tab.expected_marks(),
-                         {'DRY END': 249, '1C START': 473})
+                         {'DRY END': 265, '1C START': 505})
         shown = phone.snapshot(self.tab)['expects']
-        self.assertEqual((shown[0], shown[-1]), ((25, 20), (557, 495)))
+        self.assertEqual((shown[0], shown[-1]), ((25, 20), (595, 495)))
         self.g.events['DRY END'] = 240
         self.g.events['CHARGE'] = 10
         self.assertEqual(phone.snapshot(self.tab)['expected'],
-                         {'1C START': 458})
+                         {'1C START': 490})
         self.g.graphXValueList.clear()
         self.assertEqual(self.tab.expected_marks(), {})
         past('2026-01-03', 'Java, lighter', None, {9: 'CHARGE', 309: 'DRY END'})
@@ -301,21 +301,21 @@ class WithTab(Home):
         self.load()
         was = self.times()
         self.tab.green.setValue(6)
-        self.assertEqual(self.times(), [round(was[0] * 1.12),
-                                        round(was[1] * 1.12), was[2]])
+        self.assertEqual(self.times(), [round(was[0] * 1.2),
+                                        round(was[1] * 1.2), was[2]])
         self.tab.green.setValue(2)
-        self.assertEqual(self.times()[0], round(was[0] * .88))
+        self.assertEqual(self.times()[0], round(was[0] * .8))
         self.tab.green.setValue(self.tab.green.minimum())
         self.assertEqual(self.times(), was)
         self.run_for(5)                     # only what is still to come
         left = self.r.time_remaining
         self.tab.green.setValue(6)
         self.tab.green.setValue(6.5)
-        self.assertEqual(self.times(), [was[0], round(was[1] * 1.15), was[2]])
+        self.assertEqual(self.times(), [was[0], round(was[1] * 1.25), was[2]])
         self.assertEqual(self.r.time_remaining, left)
         self.r.state = 'idle'
         self.tab.clear_roast_tab_gui()      # the next roast: all of it
-        self.assertEqual(self.times()[0], round(was[0] * 1.15))
+        self.assertEqual(self.times()[0], round(was[0] * 1.25))
         # What is planned after first crack does not depend on the weight.
         self.run_for(1)
         self.tab.recipes.replace_rest([
@@ -463,6 +463,9 @@ class WithTab(Home):
                 self.tab.recipes.move_to_next_section()
         self.assertIn(cooled, (70, 71))
         self.assertEqual(len(self.tab.alarms.rules), 2)     # still the user's
+        self.tab.green.setValue(6)
+        self.tab.use_after_crack()
+        self.assertEqual(self.tab.alarms.cools_after_crack(), 24)
         for bad in (None, -5, 9999, '20', True):
             self.tab.recipes.load_recipe_json(dict(recipe, coolAfterCrack=bad))
             self.tab.use_after_crack()

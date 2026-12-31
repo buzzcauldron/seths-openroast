@@ -14,7 +14,7 @@ try:
 except ImportError:
     pty = None
 
-from openroast import keys, phone, roasters, station, thermometer
+from openroast import keys, phone, roasters, station, store, thermometer
 from openroast.qt import QtCore
 from tests.test_features import FakeRoaster, Home, app, build
 
@@ -89,6 +89,30 @@ class TestStation(Home):
     def key(self, code=57):
         self.s.key_pressed(code)
         app.processEvents()
+
+    def test_weights_of_the_last_roast(self):
+        self.assertIsNone(self.s.state()['last'])
+        self.assertIn('no roast', self.tell('weighed', {'roasted': 131}))
+        os.makedirs(store.roasts_folder(), exist_ok=True)
+        path = os.path.join(store.roasts_folder(), '2026-01-01_10-00-00.csv')
+        with open(path, 'w') as f:
+            f.write('Seconds,Temperature\n1,300\n')
+        store.write_notes(path, dict(recipe='Java, lighter', tube=True))
+        for bad in (131, {}, {'bean': 5}, {'roasted': '131'}, {'roasted': 5},
+                    {'green': True}):
+            self.assertIn('400', self.tell('weighed', bad))
+        self.tab.graphWidget.autosavePath = path
+        self.assertEqual(self.tell('weighed', {'green': 149}), '')
+        self.assertIn('less', self.tell('weighed', {'roasted': 150}))
+        self.assertEqual(self.tell('weighed', {'roasted': 131}), '')
+        self.assertEqual(self.s.state()['last'], dict(
+            name='Java, lighter', green=149, roasted=131, lost=12.1))
+        self.assertEqual(store.read_notes(path), dict(
+            recipe='Java, lighter', tube=True, green='149', roasted='131'))
+        self.assertEqual(self.tab.graphWidget.notes['roasted'], '131')
+        self.r.state = 'roasting'
+        self.assertIn('Not during', self.tell('weighed', {'roasted': 120}))
+        self.assertIsNone(self.s.state()['last'])
 
     def test_roast_from_the_phone(self):
         found = json.loads(self.web('recipes')[1])

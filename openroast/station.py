@@ -315,7 +315,7 @@ class Station(QtCore.QObject):
 
     def do(self, what, value=None):
         actions = dict(load=self._load, ounces=self._ounces,
-                       grams=self._grams, tube=self._tube,
+                       grams=self._grams, weighed=self._weighed, tube=self._tube,
                        roast=self._roast, cancel=self._cancel, mark=self._mark,
                        more=self._more, teach=self._teach, skip=self._skip)
         if not isinstance(what, str) or what not in actions:
@@ -396,6 +396,48 @@ class Station(QtCore.QObject):
             raise Refused('There is no roast to mark.')
         self.tab.mark_event(name)
 
+    def _weighed(self, value):
+        """What the last roast weighed: {'green' or 'roasted': grams}."""
+        self._only_idle()
+        path = self._last()
+        if path is None:
+            raise Refused('There is no roast from today.')
+        if not isinstance(value, dict) or not value or any(
+                name not in ('green', 'roasted') or
+                type(grams) not in (int, float) or not 10 <= grams <= 400
+                for name, grams in value.items()):
+            raise Refused('From 10 to 400 g.')
+        notes = store.read_notes(path)
+        notes.update((name, '%g' % round(grams, 1))
+                     for name, grams in value.items())
+        green = store.number(notes.get('green'))
+        roasted = store.number(notes.get('roasted'))
+        if green and roasted and roasted >= green:
+            raise Refused('Roasted beans weigh less than %g g green.' % green)
+        store.write_notes(path, notes)
+        graph = self.tab.graphWidget
+        if graph.autosavePath == path:          # it is still on the screen
+            graph.notes.update(green=notes.get('green', ''),
+                               roasted=notes.get('roasted', ''))
+
+    def _last(self):
+        """The file of the latest roast, if it was in the last 12 hours."""
+        for path in store.roasts(1):
+            if time.time() - os.path.getmtime(path) < 12 * 3600:
+                return path
+
+    def last(self):
+        """For the page, of the latest roast."""
+        path = self._last()
+        if path is None or self.tab.roaster.get_roaster_state() != 'idle':
+            return None
+        notes = store.read_notes(path)
+        lost = store.loss(notes)
+        return dict(name=str(notes.get('recipe') or 'LAST ROAST'),
+                    green=store.number(notes.get('green')),
+                    roasted=store.number(notes.get('roasted')),
+                    lost=None if lost is None else round(lost, 1))
+
     def _more(self, _value):
         # Only longer. The heat never comes back from the phone.
         if self.tab.roaster.get_roaster_state() != 'roasting':
@@ -414,7 +456,7 @@ class Station(QtCore.QObject):
     def state(self):
         """For the page."""
         recipe = self.tab.recipes.get_current_recipe()
-        return dict(waiting=round(self.waiting()), key=self.keys.present,
+        return dict(last=self.last(), waiting=round(self.waiting()), key=self.keys.present,
                     recipe=recipe.get('roastName') if recipe else None,
                     ounces=self.tab.ounces(),
                     grams=self.tab.grams or self.tab.ounces() and round(

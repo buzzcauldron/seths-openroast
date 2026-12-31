@@ -34,7 +34,8 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 @media (orientation:landscape) and (max-height:500px){.big{grid-template-columns:repeat(4,1fr)}.big b{font-size:26px}button{padding:8px}canvas{min-height:120px}}
 .big:has(#ownbox:not([hidden])){grid-template-columns:repeat(6,1fr)}.big:has(#ownbox:not([hidden])) div{grid-column:span 2}.big:has(#ownbox:not([hidden])) div:nth-child(n+4){grid-column:span 3}
 @media (min-width:700px),(orientation:landscape) and (max-height:500px){.big:has(#ownbox:not([hidden])){grid-template-columns:repeat(5,1fr)}.big:has(#ownbox:not([hidden])) div:nth-child(n){grid-column:auto}}
-.deg{font-style:normal}#ozs{width:100%;min-width:0;background:#000;color:#fff;border:1px solid #808080;border-radius:0;font:16px ui-monospace,Menlo,monospace;text-align:center;padding:9px 4px}#ozs::placeholder{color:#fff;opacity:1;font-size:13px}#ozs:focus::placeholder{color:#808080}
+.deg{font-style:normal}#last{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}#last[hidden]{display:none}#last small{grid-column:1/-1}
+#ozs,#last input{width:100%;min-width:0;background:#000;color:#fff;border:1px solid #808080;border-radius:0;font:16px ui-monospace,Menlo,monospace;text-align:center;padding:9px 4px}#ozs::placeholder,#last input::placeholder{color:#fff;opacity:1;font-size:13px}#ozs:focus::placeholder,#last input:focus::placeholder{color:#808080}
 #units{display:grid;grid-template-columns:1fr 1fr;gap:8px}#units button{font-size:13px;padding:9px 4px;border-color:#444;color:#b0b0b0}
 #past{display:block;text-align:center;color:#b0b0b0;padding:12px}#past[hidden]{display:none}
 </style></head><body>
@@ -48,6 +49,7 @@ button.sure{background:#fff;color:#000}button:disabled{color:#777;border-color:#
 <div id="row"></div>
 <div id="station" hidden><button id="pick"></button><button id="oz"></button><button id="tube"></button><button id="teach">SET UP KEYS</button><button id="skip">SKIP</button><button id="roast">ROAST</button></div>
 <div id="marks" hidden></div>
+<div id="last" hidden><small id="lastname"></small><input id="lastgreen"><input id="lastroasted"></div>
 <button id="cool" disabled>COOL</button>
 <div id="units"><button id="deg"></button><button id="mass"></button></div>
 <a id="past" href="3d" target="_blank" rel="noopener">PAST ROASTS IN 3D</a>
@@ -113,7 +115,15 @@ async function tell(what,value){
   try{const a=await fetch('do',{method:'POST',headers:{'X-Openroast':'1'},body:JSON.stringify({do:what,value:value})});if(a.ok)why=(await a.json()).why}catch(e){}
   told=why;toldUntil=Date.now()+6000;if(why)say(why.toUpperCase());return !why;
 }
-function station(s,lost){
+// Typed in the place of a button, so that nothing covers the page.
+function weight(box,then){box.inputMode='decimal';box.enterKeyHint='done';box.onfocus=()=>{box.value=''};box.onkeydown=e=>{if(e.key==='Enter')box.blur()};box.onblur=()=>{const v=parseFloat(box.value.replace(',','.'));box.value='';if(v)then(v)}}
+for(const what of ['green','roasted'])weight($('last'+what),v=>tell('weighed',{[what]:metric.g?v:v*28.35}));
+function lastRoast(l){
+  $('last').hidden=!l;if(!l)return;const w=g=>metric.g?Math.round(g)+' G':(g/28.35).toFixed(1)+' OZ';
+  $('lastname').textContent='LAST ROAST: '+l.name.toUpperCase()+(l.lost===null?'':'   LOST '+l.lost+'%');
+  $('lastgreen').placeholder=l.green?w(l.green)+' GREEN':'GREEN WEIGHT?';$('lastroasted').placeholder=l.roasted?w(l.roasted)+' ROASTED':'ROASTED WEIGHT?';
+}
+function station(s,lost){lastRoast(!lost&&s&&last.state==='idle'&&!s.teach&&!s.waiting?s.last:null);
   const busy=last&&(last.state==='roasting'||last.state==='cooling');
   $('station').hidden=!s||lost||busy;$('marks').hidden=!s||lost||!busy;
   $('cool').hidden=!!s&&!lost&&!busy;if(!s||lost||busy)$('list').hidden=true;
@@ -131,8 +141,7 @@ function station(s,lost){
     for(const [id,by] of [['less',-.5],['ozs',0],['plus',.5]]){
       const b=document.createElement(by?'button':'input');b.id=id;row.append(b);
       if(by)b.onclick=()=>{const t=last.station;if(metric.g)tell('grams',Math.min(255,Math.max(50,t.grams+by*10)));else tell('ounces',Math.min(9,Math.max(2,t.ounces+by)))};
-      else{b.inputMode='decimal';b.enterKeyHint='done';b.onfocus=()=>{b.value=''};b.onkeydown=e=>{if(e.key==='Enter')b.blur()};
-        b.onblur=()=>{const v=parseFloat(b.value.replace(',','.'));if(v)tell(metric.g?'grams':'ounces',v);b.value=''}}
+      else weight(b,v=>tell(metric.g?'grams':'ounces',v));
     }}
   const own=$('ozs');own.placeholder=green(last.station)||(metric.g?'GREEN GRAMS':'GREEN OZ');
   $('less').textContent=metric.g?'− 5 G':'− ½ OZ';$('plus').textContent=metric.g?'+ 5 G':'+ ½ OZ';$('less').disabled=$('plus').disabled=!s.ounces;
