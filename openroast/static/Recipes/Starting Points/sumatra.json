@@ -1,9 +1,10 @@
 {
+    "coolAfterCrack": 105,
     "roastName": "Sumatra, Full City",
     "creator": "Seth's Openroast",
     "roastDescription": {
         "roastType": "Full City",
-        "description": "Uneven color and a quiet first crack: go by time and smell. Medium. Shortly before second crack.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+        "description": "Slow to change color, and uneven: go by time and smell. Medium. Shortly before second crack.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected at about 9:10, near 427 on the roaster's own sensor; yours can differ. Mark it when the cracks are steady: it cools 1:45 later. Stay with the roaster and press COOL when it is done, whatever the clock says.\n\nThe times are from measured roasts: Sumatra Jagong Jeget: yellow at about 5:00, first crack at 8:51, 1:30 after it. See docs/roast-curves.md."
     },
     "bean": {
         "region": "",
@@ -13,7 +14,7 @@
             "link": ""
         }
     },
-    "totalTime": 732,
+    "totalTime": 819,
     "steps": [
         {
             "targetTemp": 250,
@@ -21,62 +22,67 @@
             "fanSpeed": 9
         },
         {
-            "targetTemp": 261,
+            "targetTemp": 281,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 272,
+            "targetTemp": 298,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 286,
+            "targetTemp": 312,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 301,
+            "targetTemp": 325,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 315,
+            "targetTemp": 337,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 328,
+            "targetTemp": 347,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 342,
+            "targetTemp": 357,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 355,
+            "targetTemp": 366,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 367,
+            "targetTemp": 375,
+            "sectionTime": 29,
+            "fanSpeed": 8
+        },
+        {
+            "targetTemp": 382,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 380,
+            "targetTemp": 390,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 392,
+            "targetTemp": 397,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 401,
+            "targetTemp": 403,
             "sectionTime": 29,
             "fanSpeed": 7
         },
@@ -86,27 +92,37 @@
             "fanSpeed": 7
         },
         {
-            "targetTemp": 418,
+            "targetTemp": 414,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 430,
+            "targetTemp": 419,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 424,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 428,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 431,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 435,
             "sectionTime": 29,
             "fanSpeed": 6
         },
         {
             "targetTemp": 441,
-            "sectionTime": 29,
-            "fanSpeed": 6
-        },
-        {
-            "targetTemp": 450,
-            "sectionTime": 29,
-            "fanSpeed": 6
-        },
-        {
-            "targetTemp": 460,
             "sectionTime": 29,
             "fanSpeed": 6
         },

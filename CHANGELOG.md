@@ -31,6 +31,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   ounce (measured in two roasts), and a recipe learns its own value from its roasts. It
   can be entered during a roast. Temperatures stay. Less than the recipe was made for
   no longer makes the fan weaker: first crack came late and the probe read low.
+- Suggested roasts and Starting Points follow one climb, measured on an SR700, at the
+  speed of measured roasts of each kind of coffee, see `docs/roast-curves.md`. They
+  end 75 to 130 seconds after first crack instead of 90 to 210.
 - The beans are compared with the earlier roast of the nearest weight. In a small batch
   DRY END corrects for a probe that is not covered.
 

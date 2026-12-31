@@ -1,9 +1,10 @@
 {
+    "coolAfterCrack": 75,
     "roastName": "Washed Ethiopia, City",
     "creator": "Seth's Openroast",
     "roastDescription": {
         "roastType": "City",
-        "description": "Light, to keep the florals and acidity. Light. First crack is just over.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+        "description": "Small and dense: fast, to keep the florals and acidity. Light. First crack is just over.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected at about 6:55, near 427 on the roaster's own sensor; yours can differ. Mark it when the cracks are steady: it cools 1:15 later. Stay with the roaster and press COOL when it is done, whatever the clock says.\n\nThe times are from measured roasts: Sidama Bensa: dry at 3:38, first crack at 5:59, a little slower here for an air roaster. See docs/roast-curves.md."
     },
     "bean": {
         "region": "",
@@ -21,67 +22,72 @@
             "fanSpeed": 9
         },
         {
-            "targetTemp": 270,
+            "targetTemp": 287,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 290,
+            "targetTemp": 307,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 310,
+            "targetTemp": 324,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 330,
+            "targetTemp": 340,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 343,
+            "targetTemp": 354,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 357,
+            "targetTemp": 367,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 370,
-            "sectionTime": 29,
-            "fanSpeed": 8
-        },
-        {
-            "targetTemp": 380,
+            "targetTemp": 378,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 390,
+            "targetTemp": 388,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 400,
+            "targetTemp": 397,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 410,
+            "targetTemp": 405,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 420,
+            "targetTemp": 413,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 427,
+            "targetTemp": 419,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 425,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 430,
             "sectionTime": 29,
             "fanSpeed": 6
         },
@@ -91,12 +97,7 @@
             "fanSpeed": 6
         },
         {
-            "targetTemp": 439,
-            "sectionTime": 29,
-            "fanSpeed": 6
-        },
-        {
-            "targetTemp": 444,
+            "targetTemp": 434,
             "sectionTime": 29,
             "fanSpeed": 6
         },

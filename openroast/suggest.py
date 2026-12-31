@@ -4,9 +4,9 @@
 
 The temperatures are of the SR700's own sensor. In 60 published SR700 roasts
 (github.com/philstyle/roast_log) it read about 427 at first crack, and some 24
-more than a probe in the beans. The degrees of roast are the usual bean
-temperatures plus that. How the kinds of coffee differ is common roasting
-advice; it was not measured.
+more than a probe in the beans. The climb is that of real roasts, and how fast
+it is for each kind of coffee is from published, measured roasts: see KINDS and
+docs/roast-curves.md.
 """
 import re
 import urllib.parse
@@ -19,47 +19,70 @@ HOTTEST = 510           # no suggestion goes beyond
 # The first guess climbs on until first crack, but not beyond this.
 GUESS_ENDS = 500
 GUESS_CLIMB = 8         # deg F in each step of 30 seconds
-# level: seconds from first crack to the drop. In published SR700 roasts, of any
-# level, it is 3:12 (the median of 74).
-AFTER_CRACK = {'City': 90, 'City+': 150, 'Full City': 180, 'Full City+': 210}
+# level: seconds from first crack to the drop. Measured roasts for a light to
+# medium cup have 80 to 100 (docs/roast-curves.md). On an SR700 1:23 to 1:40 gave
+# City+ to Full City and 2:09 a dark brown, not the 3:12 that is usual in
+# published roasts.
+AFTER_CRACK = {'City': 75, 'City+': 90, 'Full City': 105, 'Full City+': 130}
+SPARE = 20              # seconds until it cools if first crack is not marked
 
-# name: (sensor at the end, what it is)
+# name: (sensor at the end, what it is). It rose by 10 in the 100 seconds after
+# first crack.
 LEVELS = {
-    'City': (444, 'Light. First crack is just over.'),
-    'City+': (452, 'Light to medium.'),
-    'Full City': (460, 'Medium. Shortly before second crack.'),
-    'Full City+': (468, 'Medium to dark. At the first snaps of second crack.'),
+    'City': (434, 'Light. First crack is just over.'),
+    'City+': (437, 'Light to medium.'),
+    'Full City': (441, 'Medium. Shortly before second crack.'),
+    'Full City+': (447, 'Medium to dark. At the first snaps of second crack.'),
 }
 
-# name: (level, why, steps before the last two)
+# A climb that an SR700 follows closely, from roasts of a washed Java: (second,
+# target). The beans go in at 25, are dry at DRY and crack at CRACKED.
+CLIMB = tuple((30 * i + 15, temp) for i, temp in enumerate((
+    250, 295, 318, 338, 357, 374, 389, 403, 415, 426, 437, 446, 454, 462, 469,
+    476, 481, 486)))
+IN, DRY, CRACKED = 25, 280, 485
+FANS = ((165, 9), (255, 8), (435, 7))       # until that second, then 6
+
+# name: (level, why, seconds after the beans went in until they are dry and until
+# they crack, seconds more after first crack, what that is from). How the heat
+# rises matters more than the bean: three coffees with the same settings were
+# within half a minute in each phase (doi.org/10.1038/s41598-024-57256-y). So
+# there is one climb, only its speed is that of measured roasts of the kind.
 KINDS = {
     'Ethiopia, washed': (
-        'City', 'Light, to keep the florals and acidity.',
-        ((290, 60, 9), (330, 75, 9), (370, 90, 8), (400, 90, 7), (420, 75, 7))),
+        'City', 'Small and dense: fast, to keep the florals and acidity.',
+        220, 390, 0, 'Sidama Bensa: dry at 3:38, first crack at 5:59, a '
+        'little slower here for an air roaster'),
     'Ethiopia, natural': (
-        'City+', 'A gentler start, as naturals scorch sooner.',
-        ((275, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (418, 75, 7))),
+        'City+', 'Fast, then gentle: naturals color quickly at first crack.',
+        240, 410, 0, 'Burundi Heza natural: dry at 4:01, first crack at 6:38. '
+        'There was none of Ethiopia'),
     'Kenya and other dense, washed': (
-        'City+', 'More heat early, a short finish to keep the fruit.',
-        ((300, 60, 9), (345, 75, 9), (385, 75, 8), (412, 75, 7), (428, 75, 7))),
+        'City+', 'More heat early. First crack comes sooner than expected.',
+        230, 405, 0, 'Kenya Nyeri Rumukia: first crack at 6:45, 1:36 after it'),
     'Colombia and other washed': (
         'City+', 'An even climb.',
-        ((285, 60, 9), (330, 75, 9), (370, 90, 8), (402, 90, 7), (424, 90, 7))),
+        270, 475, 0, 'Colombia Huila: dry at 5:26, first crack at 8:34. Ecuador: '
+        'first crack at 7:51. Java on an SR700: dry at 4:15, first crack at '
+        '7:40'),
     'Other natural or honey': (
-        'City+', 'A gentler start, as naturals and honeys scorch sooner.',
-        ((275, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (420, 90, 7))),
+        'City+', 'Less heat late: naturals take off after first crack.',
+        245, 430, 0, 'Burundi Heza natural: dry at 4:01, first crack at 6:38, '
+        'and the advice to give it more time in between'),
     'Brazil and other soft, natural': (
-        'Full City',
-        'Slow drying and little heat early. First crack can be quiet.',
-        ((265, 90, 9), (305, 90, 9), (345, 90, 8), (385, 90, 7), (415, 90, 7))),
+        'Full City', 'Soft beans: gentle heat and more time between yellow and '
+        'first crack, which can be quiet.',
+        280, 515, 0, 'Brazil Perdizes: only the advice, its times are of slower '
+        'roasters'),
     'Sumatra and other wet-hulled': (
-        'Full City',
-        'Uneven color and a quiet first crack: go by time and smell.',
-        ((272, 75, 9), (315, 90, 9), (355, 90, 8), (392, 90, 7), (418, 90, 7))),
+        'Full City', 'Slow to change color, and uneven: go by time and smell.',
+        300, 525, 0, 'Sumatra Jagong Jeget: yellow at about 5:00, first crack '
+        'at 8:51, 1:30 after it'),
     'Decaf': (
-        'City+', 'A gentle start and less heat before first crack, which can '
-        'be quiet and then go fast. Decaf looks darker than it is.',
-        ((265, 90, 9), (305, 90, 9), (345, 90, 8), (385, 90, 7), (412, 90, 7))),
+        'City+', 'Gentle, and longer after first crack, which can be quiet. '
+        'It is dark from the start: go by time and smell.',
+        270, 480, 15, 'decafs of Nicaragua, Ethiopia and Colombia: 41 to 51 % '
+        'drying, 1:43 to 2:00 after first crack'),
 }
 OTHER = 'Colombia and other washed'
 NATURAL = 'Other natural or honey'
@@ -231,16 +254,28 @@ def read_page(text):
     return dict(name=name, kind=kind, levels=levels_in(advice))
 
 
-def climb(points):
-    """[(temp, seconds, fan)] as an even climb in steps of 30 seconds. Big
-    steps would make the heat swing. A step lasts a second more than it says."""
-    result, before = [], 250
-    for temp, seconds, fan in points:
-        count = max(1, round(seconds / 30))
-        for i in range(1, count + 1):
-            result.append((round(before + (temp - before) * i / count), 29, fan))
-        before = temp
-    return tuple(result)
+def _between(x, points):
+    """On the lines through these points, and beyond the last two."""
+    for (a, b), (c, d) in zip(points, points[1:]):
+        if x <= c:
+            break
+    return b + (d - b) * (x - a) / float(c - a)
+
+
+def climb(kind, seconds):
+    """[(temp, seconds, fan)] in steps of 30 seconds for that long, for a sensor
+    that reads CRACK at first crack. Big steps would make the heat swing. A step
+    lasts a second more than it says."""
+    dry, crack = KINDS[kind][2:4]
+    times = ((0, 0), (IN, IN), (IN + dry, DRY), (IN + crack, CRACKED))
+    at_crack, result = _between(CRACKED, CLIMB), []
+    for i in range(1, max(2, int(round(seconds / 30.0)))):
+        there = _between(30 * i + 15, times)
+        temp = 250 + (_between(there, CLIMB) - 250) * (
+            CRACK - 250) / (at_crack - 250)
+        result.append((int(round(max(250, temp))), 29, next(
+            (fan for until, fan in FANS if there < until), 6)))
+    return result
 
 
 def first_guess(bean, kind, level):
@@ -248,7 +283,7 @@ def first_guess(bean, kind, level):
     by after_crack(). Without a mark it cools at GUESS_ENDS."""
     result = recipe(bean, kind, level)
     steps = [dict(s) for s in result['steps'] if not s.get('cooling') and
-             s['targetTemp'] <= KINDS[kind][2][-1][0]]
+             s['targetTemp'] <= CRACK - 5]
     while steps[-1]['targetTemp'] < GUESS_ENDS:
         steps.append(dict(
             targetTemp=min(GUESS_ENDS, steps[-1]['targetTemp'] + GUESS_CLIMB),
@@ -265,6 +300,7 @@ def first_guess(bean, kind, level):
         'Without a mark it cools after %d\u00b0F. If you miss the first crack, or '
         'it smokes, press COOL.' % (
             KINDS[kind][1], AFTER_CRACK[level], level, GUESS_ENDS))
+    result.pop('coolAfterCrack')        # the rest is planned at first crack
     return result
 
 
@@ -307,31 +343,34 @@ def from_roast(name, level, targets, fans, ounces=None):
 
 def recipe(bean, kind, level, crack=None):
     """crack: what the sensor of this roaster read at first crack, if known."""
-    _, why, steps = KINDS[kind]
+    _, why, _, crack_at, more, source = KINDS[kind]
+    after = AFTER_CRACK[level] + more
     shift = 0
     if crack is not None:
         shift = int(round(min(MOST_LATER, max(-MOST_SHIFT, crack - CRACK))))
     end = LEVELS[level][0]
-    # Two last steps go from there to the end of that degree of roast.
-    middle = (steps[-1][0] + end) // 2 + 2
-    steps = ((250, 30, 9),) + tuple(
+    steps = [(250, 30, 9)] + climb(kind, IN + crack_at + after + SPARE)
+    result = []
+    for temp, seconds, fan in steps:
+        temp = min(temp, end)
         # The start stays as it is, all of the shift is there at first crack.
-        (int(round(temp + shift * min(1, max(0, (temp - 250) / (CRACK - 250))))),
-         seconds, fan) for temp, seconds, fan in
-        climb(steps + ((middle, 75, 6), (end, 75, 6))))
-    result = [dict(targetTemp=max(250, min(HOTTEST, temp)), sectionTime=seconds,
-                   fanSpeed=fan) for temp, seconds, fan in steps]
+        temp += shift * min(1, max(0, (temp - 250) / float(CRACK - 250)))
+        result.append(dict(targetTemp=max(250, min(HOTTEST, int(round(temp)))),
+                           sectionTime=seconds, fanSpeed=fan))
+    result[-1]['targetTemp'] = max(250, min(HOTTEST, int(round(end + shift))))
     result.append(dict(cooling=True, sectionTime=180, fanSpeed=9))
     text = (
         '%s %s\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at '
         '5sec remaining.\n\nA suggestion, not a tested profile. First crack is '
-        'expected near %d on the roaster\'s own sensor%s. Stay with the '
-        'roaster, listen for the cracks, and press COOL when it is done, '
-        'whatever the clock says.' % (
-            why, LEVELS[level][1], CRACK + shift,
+        'expected at about %d:%02d, near %d on the roaster\'s own sensor%s. Mark '
+        'it when the cracks are steady: it cools %d:%02d later. Stay with the '
+        'roaster and press COOL when it is done, whatever the clock says.'
+        '\n\nThe times are from measured roasts: %s. See docs/roast-curves.md.'
+        % ((why, LEVELS[level][1]) + divmod(IN + crack_at, 60) + (CRACK + shift,
             ', as you entered it or marked it' if crack is not None else
-            '; yours can differ'))
+            '; yours can differ') + divmod(after, 60) + (source,)))
     return dict(
+        coolAfterCrack=after,
         roastName='%s, %s' % (bean or kind, level),
         creator="Seth's Openroast",
         roastDescription=dict(roastType=level, description=text),

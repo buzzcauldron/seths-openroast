@@ -1,9 +1,10 @@
 {
+    "coolAfterCrack": 90,
     "roastName": "Natural Ethiopia, City+",
     "creator": "Seth's Openroast",
     "roastDescription": {
         "roastType": "City+",
-        "description": "A gentler start, as naturals scorch sooner. Light to medium.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+        "description": "Fast, then gentle: naturals color quickly at first crack. Light to medium.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected at about 7:15, near 427 on the roaster's own sensor; yours can differ. Mark it when the cracks are steady: it cools 1:30 later. Stay with the roaster and press COOL when it is done, whatever the clock says.\n\nThe times are from measured roasts: Burundi Heza natural: dry at 4:01, first crack at 6:38. There was none of Ethiopia. See docs/roast-curves.md."
     },
     "bean": {
         "region": "",
@@ -21,87 +22,87 @@
             "fanSpeed": 9
         },
         {
-            "targetTemp": 262,
+            "targetTemp": 285,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 275,
+            "targetTemp": 304,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 288,
+            "targetTemp": 320,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 302,
+            "targetTemp": 336,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 315,
-            "sectionTime": 29,
-            "fanSpeed": 9
-        },
-        {
-            "targetTemp": 328,
+            "targetTemp": 349,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 342,
+            "targetTemp": 361,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 355,
+            "targetTemp": 372,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 367,
+            "targetTemp": 381,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 380,
+            "targetTemp": 391,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 392,
+            "targetTemp": 400,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 405,
+            "targetTemp": 408,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 418,
+            "targetTemp": 415,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 428,
+            "targetTemp": 422,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 427,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 432,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 436,
             "sectionTime": 29,
             "fanSpeed": 6
         },
         {
             "targetTemp": 437,
-            "sectionTime": 29,
-            "fanSpeed": 6
-        },
-        {
-            "targetTemp": 444,
-            "sectionTime": 29,
-            "fanSpeed": 6
-        },
-        {
-            "targetTemp": 452,
             "sectionTime": 29,
             "fanSpeed": 6
         },

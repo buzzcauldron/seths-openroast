@@ -934,7 +934,20 @@ class WithTab(Home):
                     self.assertTrue(recipe['steps'][-1]['cooling'])
                     if crack is None:
                         ends.append(temps[-1])
-            self.assertEqual(ends, [444, 452, 460, 468])
+            self.assertEqual(ends, [434, 437, 441, 447])
+
+    def test_suggested_times_are_those_measured(self):
+        def crack(kind):        # when the target is there
+            time = 0
+            for step in suggest.recipe('x', kind, 'City+')['steps']:
+                if step['targetTemp'] >= suggest.CRACK - 2:
+                    return time - suggest.IN
+                time += step['sectionTime'] + 1
+        for kind, (_, _, dry, at, more, source) in suggest.KINDS.items():
+            self.assertAlmostEqual(crack(kind), at, delta=40)
+            self.assertTrue(.45 < dry / at < .65 and source, kind)
+            self.assertEqual(
+                suggest.recipe('x', kind, 'City+')['coolAfterCrack'], 90 + more)
 
     def test_bean_in_the_title(self):
         for title, bean in (('Peru Chirinos, crack 467', 'Peru Chirinos'),
@@ -1075,9 +1088,10 @@ class WithTab(Home):
                 validate_recipe(made)
                 temps = [s['targetTemp'] for s in made['steps'][:-1]]
                 self.assertEqual(temps, sorted(temps))
-                self.assertLessEqual(temps[1], 290)
+                self.assertLessEqual(temps[1], 305)
                 self.assertLessEqual(
-                    max(b - a for a, b in zip(temps, temps[1:])), 35)
+                    max(b - a for a, b in zip(temps[1:], temps[2:])), 35)
+                self.assertGreaterEqual(made['coolAfterCrack'], 75)
                 self.assertTrue(481 < temps[-1] <= suggest.HOTTEST)
         self.assertGreater(suggest.GUESS_ENDS, 481)
         dialog = roastdialogs.SuggestDialog(None, 'SR700')
@@ -1091,7 +1105,9 @@ class WithTab(Home):
                 validate_recipe(guess)
                 temps = [s['targetTemp'] for s in guess['steps'][:-1]]
                 self.assertEqual(temps, sorted(temps))
-                self.assertLessEqual(max(b - a for a, b in zip(temps, temps[1:])), 25)
+                self.assertLessEqual(
+                    max(b - a for a, b in zip(temps[1:], temps[2:])), 25)
+                self.assertNotIn('coolAfterCrack', guess)
                 self.assertEqual(temps[-1], suggest.GUESS_ENDS)
                 self.assertTrue(guess['steps'][-1]['cooling'])
                 for crack in (390, 427, 460, 485, 520):
@@ -1129,7 +1145,7 @@ class WithTab(Home):
         for _ in range(8):
             self.second()
         self.tab.eventButtons['1C START'].click()
-        self.assertIn('First crack at 456', self.tab.alarmButton.text())
+        self.assertIn('First crack at 462', self.tab.alarmButton.text())
         self.assertEqual(len(self.tab.sectionBars),
                          self.tab.recipes.get_num_recipe_sections())
         heat = 0
@@ -1137,7 +1153,7 @@ class WithTab(Home):
             self.second()
             heat += 1
             self.assertLess(heat, 200)
-        self.assertTrue(145 <= heat <= 155, heat)
+        self.assertTrue(85 <= heat <= 95, heat)
         self.assertEqual(self.r.state, 'cooling')
         while self.r.state == 'cooling':
             self.second()
@@ -1149,7 +1165,7 @@ class WithTab(Home):
         validate_recipe(made)
         self.assertNotIn('firstGuess', made)
         temps = [s['targetTemp'] for s in made['steps'][:-1]]
-        self.assertEqual(temps[-1], 456 + 25)
+        self.assertEqual(temps[-1], 462 + 10)
         self.assertEqual(temps, sorted(temps))
 
     def test_first_guess_mark_removed(self):
@@ -1189,7 +1205,7 @@ class WithTab(Home):
         dialog = roastdialogs.SuggestDialog(None, 'SR700')
         [b for b in dialog.levels.buttons() if b.text() == 'City+'][0].click()
         dialog.known.setValue(457)
-        self.assertEqual(dialog.recipe['steps'][-2]['targetTemp'], 482)
+        self.assertEqual(dialog.recipe['steps'][-2]['targetTemp'], 467)
         dialog.guessing.setChecked(True)
         self.assertEqual(dialog.recipe['firstGuess'], 'City+')
         self.assertIn('at most', dialog.says.text())

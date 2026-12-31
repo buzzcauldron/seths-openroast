@@ -164,7 +164,8 @@ SR700: cool between heat pulses** and try again without beans.
 
 **Suggest a Roast**, in the Recipes tab and the Roast menu, makes a recipe from the name of a bean and a degree
 of roast. The same recipes, one per origin, are under **Recipes > Starting
-Points**. They are places to begin, not tested profiles: the temperatures come
+Points**. They are places to begin, not tested profiles: how fast each kind of
+coffee is roasted comes from [measured roasts](docs/roast-curves.md), the temperatures
 from [published SR700 roasts](https://github.com/philstyle/roast_log), where the
 built-in sensor read about 427 °F at first crack, and yours can differ. Mark
 first crack in two or more roasts and the suggestions move to your roaster.

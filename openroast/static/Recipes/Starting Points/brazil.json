@@ -1,9 +1,10 @@
 {
+    "coolAfterCrack": 105,
     "roastName": "Brazil, Full City",
     "creator": "Seth's Openroast",
     "roastDescription": {
         "roastType": "Full City",
-        "description": "Slow drying and little heat early. First crack can be quiet. Medium. Shortly before second crack.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected near 427 on the roaster's own sensor; yours can differ. Stay with the roaster, listen for the cracks, and press COOL when it is done, whatever the clock says."
+        "description": "Soft beans: gentle heat and more time between yellow and first crack, which can be quiet. Medium. Shortly before second crack.\n\n4oz batch. First step is on an EMPTY roaster. Drop beans at 5sec remaining.\n\nA suggestion, not a tested profile. First crack is expected at about 9:00, near 427 on the roaster's own sensor; yours can differ. Mark it when the cracks are steady: it cools 1:45 later. Stay with the roaster and press COOL when it is done, whatever the clock says.\n\nThe times are from measured roasts: Brazil Perdizes: only the advice, its times are of slower roasters. See docs/roast-curves.md."
     },
     "bean": {
         "region": "",
@@ -13,7 +14,7 @@
             "link": ""
         }
     },
-    "totalTime": 761,
+    "totalTime": 819,
     "steps": [
         {
             "targetTemp": 250,
@@ -21,97 +22,107 @@
             "fanSpeed": 9
         },
         {
-            "targetTemp": 255,
+            "targetTemp": 283,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 260,
+            "targetTemp": 300,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 265,
+            "targetTemp": 314,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 278,
+            "targetTemp": 328,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 292,
+            "targetTemp": 340,
             "sectionTime": 29,
             "fanSpeed": 9
         },
         {
-            "targetTemp": 305,
-            "sectionTime": 29,
-            "fanSpeed": 9
-        },
-        {
-            "targetTemp": 318,
+            "targetTemp": 351,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 332,
+            "targetTemp": 362,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 345,
+            "targetTemp": 371,
             "sectionTime": 29,
             "fanSpeed": 8
         },
         {
-            "targetTemp": 358,
+            "targetTemp": 379,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 372,
+            "targetTemp": 387,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 385,
+            "targetTemp": 394,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 395,
+            "targetTemp": 400,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 405,
+            "targetTemp": 406,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 415,
+            "targetTemp": 411,
             "sectionTime": 29,
             "fanSpeed": 7
         },
         {
-            "targetTemp": 427,
+            "targetTemp": 416,
+            "sectionTime": 29,
+            "fanSpeed": 7
+        },
+        {
+            "targetTemp": 421,
             "sectionTime": 29,
             "fanSpeed": 6
         },
         {
-            "targetTemp": 439,
+            "targetTemp": 425,
             "sectionTime": 29,
             "fanSpeed": 6
         },
         {
-            "targetTemp": 450,
+            "targetTemp": 429,
             "sectionTime": 29,
             "fanSpeed": 6
         },
         {
-            "targetTemp": 460,
+            "targetTemp": 432,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 435,
+            "sectionTime": 29,
+            "fanSpeed": 6
+        },
+        {
+            "targetTemp": 441,
             "sectionTime": 29,
             "fanSpeed": 6
         },
