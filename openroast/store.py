@@ -198,6 +198,10 @@ def targets(roast):
                 if number(row.get('Target')) and row['Seconds'].isdigit()]
 
 
+def chosen_path():
+    return os.path.join(folder(), 'chosen.json')
+
+
 def session_path():
     simulated = os.environ.get('OPENROAST_MOCK', '0') == '1'
     return os.path.join(folder(), 'simulated-session.json' if simulated

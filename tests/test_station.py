@@ -90,6 +90,27 @@ class TestStation(Home):
         self.s.key_pressed(code)
         app.processEvents()
 
+    def test_the_choice_stays(self):
+        self.s.choose_again()                       # nothing was chosen yet
+        self.assertFalse(self.recipe.check_recipe_loaded())
+        self.assertEqual(self.tell('load', os.path.join('My Recipes', 'z.json')),
+                         '')
+        self.assertEqual(self.tell('grams', 149), '')
+
+        def again(**changes):
+            self.recipe.clear_recipe()
+            self.tab.green.setValue(self.tab.green.minimum())
+            kept = store.read_json(store.chosen_path(), dict)
+            store.write_json(store.chosen_path(), dict(kept, **changes))
+            self.s.choose_again()
+            state = self.s.state()
+            return state['recipe'], state['grams']
+        self.assertEqual(again(), ('Panama', 149))
+        self.assertFalse(self.s.waiting())          # it does not start by itself
+        self.assertEqual(again(at=5), ('Panama', None))     # of another day
+        self.assertEqual(again(recipe='gone.json'), (None, None))
+        self.assertEqual(again(recipe=['x'], at='y'), (None, None))
+
     def test_weights_of_the_last_roast(self):
         self.assertIsNone(self.s.state()['last'])
         self.assertIn('no roast', self.tell('weighed', {'roasted': 131}))

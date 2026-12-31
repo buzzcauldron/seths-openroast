@@ -90,6 +90,7 @@ class Station(QtCore.QObject):
         self._choices = []
         self._asked.connect(self._answer)
         self._key.connect(self._after_key)
+        self._chosen = None             # id of the recipe
         self.keys = keys or Keys(self.key_pressed)
         tab.station = self
         # A probe in the beans, if its board is plugged in.
@@ -104,6 +105,7 @@ class Station(QtCore.QObject):
     def start(self, port=phone.PORT, host=''):
         secret = roasters.phone_settings()[1] or phone.new_secret()
         roasters.save_phone_settings(True, secret)
+        self.choose_again()
         self.server.start(secret, port, host, control=self)
         self.keys.start()
         self.probe.find()
@@ -321,6 +323,10 @@ class Station(QtCore.QObject):
         if not isinstance(what, str) or what not in actions:
             raise Refused('Unknown command.')
         actions[what](value)
+        if what in ('load', 'ounces', 'grams'):
+            self._keep()
+
+    SAME_BEANS = 12 * 3600      # seconds that a weight is remembered
 
     def _only_idle(self):
         if self.tab.check_roaster_status():
@@ -338,6 +344,38 @@ class Station(QtCore.QObject):
             self.tab.clear_roast_tab_gui()
         self.tab.recipes.load_recipe_json(found[3])
         self.tab.load_recipe_into_roast_tab()
+        self._chosen = key
+
+    def _keep(self):
+        """Recipe and weight stay for the next roasts, also when Openroast
+        starts again."""
+        if self._chosen is None:    # a roast came back, with its recipe
+            self._chosen = store.read_json(
+                store.chosen_path(), dict).get('recipe')
+        try:
+            store.write_json(store.chosen_path(), dict(
+                recipe=self._chosen, ounces=self.tab.ounces(),
+                grams=self.tab.grams, at=time.time()))
+        except OSError:
+            logging.exception('the choice could not be kept')
+
+    def choose_again(self):
+        """What was chosen last. Not if a roast came back."""
+        if (self.tab.check_roaster_status() or
+                self.tab.recipes.check_recipe_loaded() or
+                self.tab.graphWidget.graphXValueList):
+            return
+        kept = store.read_json(store.chosen_path(), dict)
+        try:
+            if kept.get('recipe') is not None:
+                self._load(kept['recipe'])
+            if time.time() - float(kept.get('at', 0)) < self.SAME_BEANS:
+                if kept.get('grams'):
+                    self._grams(kept['grams'])
+                elif kept.get('ounces'):
+                    self._ounces(kept['ounces'])
+        except Exception:       # chosen by hand then
+            logging.exception('the last choice did not come back')
 
     def _ounces(self, value):
         """Also in a roast: then the fan follows from the next step on."""
