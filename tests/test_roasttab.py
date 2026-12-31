@@ -448,12 +448,15 @@ class Graph(unittest.TestCase):
     def test_3d_view(self):
         self.g.viewButtons['3D'].click()        # nothing to show
         self.tab.grab()
+        self.g.set_recipe('Peru, City')
         self.roast()
         self.tab.clear_roast_tab_gui()
         folder = self.g.roasts_folder()
         for name in ('x.csv', 'notes.txt'):
             with open(os.path.join(folder, name), 'w') as f:
                 f.write('no roast')
+        self.g.set_recipe('Peru, dark')         # the same bean
+        self.g.show_view('3D')
         self.run_for(20)
         self.g.append_x(None)
         self.g.graph_draw()

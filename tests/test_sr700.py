@@ -4,6 +4,7 @@
 The driver's own processes run, in real time. The port records the packets the
 roaster would receive.
 """
+import atexit
 import logging
 import multiprocessing
 import os
@@ -22,6 +23,22 @@ from openroast.controllers.recipe import Recipe
 
 logging.disable(logging.CRITICAL)
 ROASTING, COOLING, IDLE = b'\x04\x02', b'\x04\x04', b'\x02\x01'
+
+
+def end(roaster):
+    """Also what keeps it, and some 40 open files, until the program ends. With
+    more than 1023 in all, later tests cannot open a serial port."""
+    roaster.terminate()
+    # They share memory with it, which the next one gets when it is free.
+    for name in ('comm_process', 'time_process'):
+        process = getattr(roaster, name, None)
+        if process is not None:
+            process.join(10)
+            if process.is_alive():
+                return
+    atexit.unregister(roaster.disconnect)
+    roaster.state_transition_callback_kill_event.set()
+    roaster.state_transition_event.set()
 
 
 class FakePort(object):
@@ -86,7 +103,7 @@ class SR700(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.r = sr700.freshroastsr700(thermostat=True)
-        self.addCleanup(self.r.terminate)
+        self.addCleanup(end, self.r)
         self.recipe = Recipe(self.r, types.SimpleNamespace(
             roasttab_flag_update_controllers=lambda: None))
         self.r.set_state_transition_func(self.recipe.move_to_next_section)
@@ -212,8 +229,8 @@ class SR700(unittest.TestCase):
             while not r.connected:
                 time.sleep(.05)
             r.target_temp, r.fan_speed, r.time_remaining = 450, 5, 300
-            r.roast()
             pids[:] = [r.comm_process.pid, r.time_process.pid]
+            r.roast()
             time.sleep(60)
         self.r.disconnect()
         port = self.port = FakePort()
@@ -414,7 +431,7 @@ class NeverConnected(unittest.TestCase):
         multiprocessing.set_start_method('fork', force=True)
         self.addCleanup(multiprocessing.set_start_method, method, force=True)
         r = sr700.freshroastsr700(thermostat=True)
-        self.addCleanup(r.terminate)
+        self.addCleanup(end, r)
         before = time.monotonic()
         r.disconnect()
         self.assertLess(time.monotonic() - before, .5)

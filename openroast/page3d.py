@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Released under GPLv3
-"""Web pages with the saved roasts of a recipe in 3D. They work offline."""
+"""Web pages with the saved roasts in 3D, one bean at a time. They work offline."""
 import csv
 import html
 import json
@@ -11,7 +11,7 @@ import re
 from openroast import store
 from openroast import utils
 
-MOST = 12               # roasts on a page
+MOST = 12               # roasts of a bean
 COOLING = 70            # seconds of it that are shown
 
 
@@ -58,14 +58,18 @@ def template():
         return f.read()
 
 
-def page(title=None, paths=None):
-    """The page of that recipe, or of all roasts, or None without any."""
-    found = []
+def page(bean=None, paths=None):
+    """The page of that bean, or the one where the bean is chosen, or None
+    without any roasts."""
+    found, count = [], {}
     for path in store.roasts() if paths is None else paths:
         try:
             notes = (store.read_notes(path)
                      if os.path.exists(store.notes_path(path)) else {})
-            if title is not None and notes.get('recipe') != title:
+            of = store.bean_of(notes)
+            if bean is not None and not store.same_bean(of, bean):
+                continue
+            if count.get(of.casefold(), 0) == MOST:
                 continue
             roast = read(path, notes.get('probes'))
         except (OSError, ValueError, KeyError, TypeError, IndexError,
@@ -73,26 +77,31 @@ def page(title=None, paths=None):
             logging.exception('%s is not on the 3D page', path)
             continue
         if roast:
-            if title is None and notes.get('recipe'):
-                roast['name'] += ' ' + str(notes['recipe'])
+            count[of.casefold()] = count.get(of.casefold(), 0) + 1
+            roast['bean'] = of
+            roast['p'] = 1 if notes.get('probes') else 0
+            recipe = str(notes.get('recipe') or '')
+            if recipe:          # without the bean, that is chosen already
+                roast['name'] += ' ' + (
+                    recipe.rsplit(',', 1)[1].strip()
+                    if store.same_bean(store.bean_in(recipe), of) and
+                    ',' in recipe else recipe)
             found.insert(0, roast)
-        if len(found) == MOST:
-            break
     if not found:
         return None
     text = template()
     # In a script, a name must not be able to end it.
     data = json.dumps(found, separators=(',', ':')).replace('<', '\\u003c')
-    text = text.replace('__TITLE__', html.escape(title or 'All roasts'))
+    text = text.replace('__TITLE__', html.escape(bean or 'Roasts'))
     return text.replace('__DATA__', data)
 
 
-def write(title=None):
+def write(bean=None):
     """Save that page. Returns its path or None."""
-    text = page(title)
+    text = page(bean)
     if text is None:
         return None
-    name = re.sub(r'[^\w +,()-]', '_', title or 'All roasts').strip()[:80]
+    name = re.sub(r'[^\w +,()-]', '_', bean or 'All roasts').strip()[:80]
     path = os.path.join(folder(), (name or 'Roast') + '.html')
     os.makedirs(folder(), exist_ok=True)
     with open(path + '.new', 'w', encoding='utf-8') as f:

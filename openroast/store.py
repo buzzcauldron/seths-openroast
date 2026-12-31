@@ -290,6 +290,15 @@ def bean_in(title):
     return str(title or '').rsplit(',', 1)[0].strip()
 
 
+def bean_of(notes):
+    """The bean of a roast with these notes, '' if it is not known."""
+    return str(notes.get('bean') or '').strip() or bean_in(notes.get('recipe'))
+
+
+def same_bean(one, other):
+    return one.casefold() == other.casefold()
+
+
 def first_crack(roaster):
     """What the roaster's own sensor read at first crack: the middle of the
     latest roasts in which it was marked. None with fewer than two."""

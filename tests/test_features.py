@@ -972,12 +972,13 @@ class WithTab(Home):
         self.assertEqual(self.g.notes,
                          dict(bean='Typed', recipe='Peru, City'))
 
-    def test_last_four_of_the_same_recipe(self):
+    def test_last_four_of_the_same_bean(self):
         self.saved_roasts(9)
         paths = store.roasts()
         for i, path in enumerate(paths):
             store.write_notes(path, dict(
-                recipe='Peru, City' if i % 2 else 'Panama, City'))
+                recipe='Peru, City' if i % 2 else
+                'Panama, City' if i % 4 else 'Panama, dark'))
         self.titled('Panama, City')
         self.g.show_view('3D')
         self.assertEqual(len(self.g._earlier), 4)
@@ -987,23 +988,27 @@ class WithTab(Home):
         self.assertEqual([e[0] for e in self.g._earlier], names)
         self.titled('Never roasted, City')
         self.assertEqual(self.g._earlier, [])
+        self.g.notes.clear()
+        self.assertEqual(self.g._read_earlier(), [])
 
     def test_pages(self):
         self.assertIsNone(page3d.write())
         self.saved_roasts(3)
         paths = store.roasts()
-        title = 'Peru </script><b>/../x, City'
-        for path in paths[:2]:
-            store.write_notes(path, dict(recipe=title))
-        made = page3d.write(title)
+        bean = 'Peru </script><b>/../x'
+        store.write_notes(paths[0], dict(recipe=bean + ', City'))
+        store.write_notes(paths[1], dict(recipe=bean + ', dark'))
+        store.write_notes(paths[2], dict(recipe='Java, City'))
+        made = page3d.write(bean)
         self.assertEqual(os.path.dirname(made), page3d.folder())
         with open(made, encoding='utf-8') as f:
             page = f.read()
         self.assertEqual(page.count('</script>'), 1)
         self.assertNotIn('__DATA__', page)
-        data = json.loads(page.split('const R=')[1].split(',$=i=>')[0])
+        data = json.loads(page.split('const ALL=')[1].split(',$=i=>')[0])
         self.assertEqual(len(data), 2)
-        self.assertGreater(data[0]['name'], '')
+        self.assertEqual({d['bean'] for d in data}, {bean})
+        self.assertEqual([d['name'][12:] for d in data], ['dark', 'City'])
         self.assertLess(data[0]['name'], data[1]['name'])
         with open(page3d.write(), encoding='utf-8') as f:
             self.assertEqual(f.read().count('</script>'), 1)
@@ -1066,7 +1071,7 @@ class WithTab(Home):
                 return answer.read().decode()
         self.assertEqual(get(), 'No roasts yet.')
         self.saved_roasts(1)
-        self.assertIn('const R=[{', get())
+        self.assertIn('const ALL=[{', get())
 
     @unittest.skipUnless(sys.platform == 'darwin', 'only on macOS')
     def test_awake(self):

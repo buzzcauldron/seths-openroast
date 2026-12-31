@@ -16,6 +16,8 @@ POINTS = 120            # per path
 CALM = 60               # seconds to each side the rate is averaged over
 EVERY = 5               # seconds between the points of the target
 WIDE = 0.45             # half the width of the grid
+BEANS, AIR, ROASTER = '#cfa676', '#8fc1f5', '#f59a9a'
+BRIGHT = {BEANS: 255, AIR: 201, ROASTER: 200}   # which name comes first
 
 
 class Roast3D(vector.Drawing):
@@ -37,6 +39,7 @@ class Roast3D(vector.Drawing):
         self._air = []              # beside the current path
         self._roaster = []          # its own sensor, which follows the target
         self._target_for = None
+        self._probe = False
         self.setToolTip('Time, temperature and rate of rise (two-minute '
                         'average). Drag to turn, '
                         'double-click to turn back.')
@@ -117,11 +120,13 @@ class Roast3D(vector.Drawing):
         return Roast3D.calm(points)
 
     def set_roasts(self, current, others, end, projected=(), target=((), ()),
-                   air=(), roaster=()):
+                   air=(), roaster=(), probe=False):
         """current: (seconds, temperatures, events). others: the same after a
         name. end: of the time axis. projected: [(second, temperature, rate)], the
         projected rest. target: (seconds, temperatures), the target line. air and
-        roaster: temperatures of these sensors, for each of the current seconds."""
+        roaster: temperatures of these sensors, for each of the current seconds.
+        probe: is the current one of a probe in the beans?"""
+        self._probe = probe
         cache = {}
         self._others = []
         for name, seconds, temps, events in others:
@@ -248,7 +253,8 @@ class Roast3D(vector.Drawing):
         painter.setFont(QtGui.QFont(vector.FONT, 11))
         # Bright ones first; what would cover them is left out at this angle.
         taken, metrics = [], painter.fontMetrics()
-        for at, dx, dy, text, level in sorted(texts, key=lambda t: -t[4]):
+        for at, dx, dy, text, level in sorted(
+                texts, key=lambda t: -BRIGHT.get(t[4], t[4])):
             at = at * PIXEL + QtCore.QPointF(dx, dy)
             box = QtCore.QRectF(at.x(), at.y() - metrics.ascent(),
                                 metrics.horizontalAdvance(text),
@@ -256,7 +262,10 @@ class Roast3D(vector.Drawing):
             if any(box.intersects(other) for other in taken):
                 continue
             taken.append(box)
-            painter.setPen(vector.pen(level))
+            pen = vector.pen(255 if isinstance(level, str) else level)
+            if isinstance(level, str):
+                pen.setColor(QtGui.QColor(level))
+            painter.setPen(pen)
             painter.drawText(at, text)
 
     def _draw_roasts(self, painter, texts):
@@ -269,8 +278,11 @@ class Roast3D(vector.Drawing):
             x, _, z = self._place(point)
             return project(x, 0, z)
 
-        def line(points, level, dashes=None):
+        def line(points, level, dashes=None, color=None):
             pen = vector.pen(level, 0.7)
+            if color:
+                pen = vector.pen(level, 1.0)
+                pen.setColor(QtGui.QColor(color))
             if dashes:
                 pen.setDashPattern(dashes)
             painter.setPen(pen)
@@ -304,23 +316,27 @@ class Roast3D(vector.Drawing):
         path, marks, cooling = self._now
         line([ground(p) for p in path], 90)         # the shadow
         if len(self._roaster) > 1:
-            line([spot(p) for p in self._roaster], 120)
+            line([spot(p) for p in self._roaster], 120, color=ROASTER)
             texts.append((spot(self._roaster[-1]), 18, -30, 'ROASTER %.0f\u00b0' %
-                          self._roaster[-1][1], 145))
+                          self._roaster[-1][1], ROASTER))
         if len(self._air) > 1:
             beans, minute = {p[0]: p for p in path}, 0
             for point in self._air:             # a rung for each minute
                 if point[0] >= minute * 60:
                     minute = int(point[0] // 60) + 1
                     line([spot(beans[point[0]]), spot(point)], 85)
-            line([spot(p) for p in self._air], 190)
+            line([spot(p) for p in self._air], 190, color=AIR)
             above = self._air[-1][1] >= path[-1][1]
             texts.append((spot(self._air[-1]), 18, -14 if above else 40,
-                          'AIR %.0f\u00b0' % self._air[-1][1], 200))
-        painter.setPen(vector.pen(255, 1.1))
+                          'AIR %.0f\u00b0' % self._air[-1][1], AIR))
+        pen = vector.pen(255, 1.4)
+        # Without a probe it is the roaster's own sensor.
+        color = BEANS if self._probe else ROASTER
+        pen.setColor(QtGui.QColor(color))
+        painter.setPen(pen)
         painter.drawPolyline(QtGui.QPolygonF([spot(p) for p in path]))
         if cooling:
-            line([spot(p) for p in path[-1:] + cooling], 200)
+            line([spot(p) for p in path[-1:] + cooling], 200, color=color)
         for name, point in marks.items():
             at = spot(point)
             line([at, ground(point)], 150, [1, 2])
@@ -335,7 +351,8 @@ class Roast3D(vector.Drawing):
         now = (path + cooling)[-1]
         painter.setPen(vector.pen(255, 0.7))
         vector.sight(painter, spot(now), 6)
-        texts.append((spot(now), 18, 22, 'NOW %.0f\u00b0' % now[1], 255))
+        texts.append((spot(now), 18, 22, '%s %.0f\u00b0' % (
+            'BEANS' if self._probe else 'ROASTER', now[1]), color))
 
     def _draw_grid(self, painter, project, texts):
         painter.setPen(vector.pen(55))

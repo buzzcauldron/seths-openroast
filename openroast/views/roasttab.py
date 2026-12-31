@@ -181,6 +181,9 @@ class RoastTab(QtWidgets.QWidget):
         graph = self.graphWidget
         if self.two_probes():
             graph.notes['probes'] = 2
+        elif (self.thermometer is not None and self.thermometer.active and
+                self.thermometer_place == 'beans'):
+            graph.notes['probes'] = 1
         graph.append_x(
             beans, self.roaster.target_temp if roasting else float('nan'), air,
             self.roaster.current_temp, self.heat_level(),
@@ -386,11 +389,11 @@ class RoastTab(QtWidgets.QWidget):
                 self.save_pages()
 
     def save_pages(self):
-        """The roasts of this recipe, and all, in 3D for a browser."""
+        """The roasts of this bean, and all, in 3D for a browser."""
         try:
-            title = self.graphWidget.notes.get('recipe')
-            if title:
-                page3d.write(title)
+            bean = store.bean_of(self.graphWidget.notes)
+            if bean:
+                page3d.write(bean)
             page3d.write()
         except Exception:       # the roast itself is saved
             logging.exception('no 3D page')

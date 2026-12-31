@@ -519,9 +519,12 @@ class RoastGraphWidget():
             self.viewChanged(name)
 
     def _read_earlier(self):
-        """The latest saved roasts of this recipe, without the current one.
-        Without a recipe, the latest of all."""
+        """The latest saved roasts of this bean, without the current one.
+        None if the bean is not known: others would say nothing about it."""
         folder, found = self.roasts_folder(), []
+        bean = store.bean_of(self.notes)
+        if not bean:
+            return []
         try:
             names = sorted(os.listdir(folder), reverse=True)
         except OSError:
@@ -530,10 +533,8 @@ class RoastGraphWidget():
             path = os.path.join(folder, name)
             if not name.endswith('.csv') or path == self.autosavePath:
                 continue
-            if self.notes.get('recipe') and (
-                    not os.path.exists(store.notes_path(path)) or
-                    store.read_notes(path).get('recipe') !=
-                    self.notes['recipe']):
+            if not os.path.exists(store.notes_path(path)) or not store.same_bean(
+                    store.bean_of(store.read_notes(path)), bean):
                 continue
             try:
                 seconds, temps, events = analysis.read_roast(path)
@@ -560,7 +561,8 @@ class RoastGraphWidget():
                 others, self._time_end(), self._projected,
                 self._target_steps(),
                 self.airValueList if self.two_probes else (),
-                self._own_curve() if self.two_probes else ())
+                self._own_curve() if self.two_probes else (),
+                bool(self.notes.get('probes')))
 
     def set_recipe(self, title):
         """The recipe that was loaded. A bean typed in the notes stays."""

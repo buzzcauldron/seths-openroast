@@ -30,9 +30,9 @@ input{width:100%;height:44px;accent-color:#fff}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-top:14px}.bar i{grid-column:1/-1;height:14px;background:#fff}.bar.n i{background:var(--hot)}
 a{color:#fff}ul{padding-left:1.1em;color:var(--soft);max-width:66ch}li+li{margin-top:6px}
 @media(max-width:560px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.pick[hidden],.bar2[hidden]{display:none}.pick{flex-wrap:wrap;gap:8px}.pick button+button{border-left:1px solid #fff}#with,#which{max-width:100%;font:inherit;color:#fff;background:#000;border:1px solid #fff;min-height:44px;padding:0 10px;border-radius:0}svg{height:clamp(440px,68vh,720px);cursor:grab}label{color:var(--soft)}.bar2{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}</style></head><body><main>
+.pick[hidden],.bar2[hidden]{display:none}.pick{flex-wrap:wrap;gap:8px}.pick button+button{border-left:1px solid #fff}#with,#which,#bean{max-width:100%;font:inherit;color:#fff;background:#000;border:1px solid #fff;min-height:44px;padding:0 10px;border-radius:0}svg{height:clamp(440px,68vh,720px);cursor:grab}label{color:var(--soft)}.bar2{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}</style></head><body><main>
 <header><h1>__TITLE__</h1></header>
-<div class="pick" id="pick" style="margin-top:20px"><select id="which" aria-label="Which roast"></select></div>
+<div class="pick" id="pick" style="margin-top:20px"><select id="bean" aria-label="Which bean"></select><select id="which" aria-label="Which roast"></select></div>
 <section class="screen" aria-label="Roast in 3D">
 <div class="nums"><div><b id="time"></b><span>Time</span></div><div><b id="temp"></b><span>°F</span></div><div><b id="ror"></b><span>Rise, °F/min</span></div><div><b id="crack"></b><span>First crack</span></div></div>
 <svg id="plot" role="img" tabindex="0" aria-label="Time, temperature and rate of rise as a path in space. Arrow keys turn it."></svg>
@@ -42,34 +42,35 @@ a{color:#fff}ul{padding-left:1.1em;color:var(--soft);max-width:66ch}li+li{margin
 
 </main><script>
 {
-const R=__DATA__,$=i=>document.getElementById(i),clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const ALL=__DATA__,$=i=>document.getElementById(i),clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const mean=(a,i,w)=>{const p=Math.max(0,i-w),q=Math.min(a.length-1,i+w);let s=0;for(let k=p;k<=q;k++)s+=a[k];return s/(q-p+1)};
 const even=(a,w)=>a.map((_,i)=>mean(a,i,Math.min(w,i,a.length-1-i))),calm=(a,w)=>even(even(a,w),w);
-for(const d of R){const h=calm(d.t.slice(0,d.drop),16);d.line=[...h,...calm(d.t.slice(d.drop),3)];
+for(const d of ALL){const h=calm(d.t.slice(0,d.drop),16);d.line=[...h,...calm(d.t.slice(d.drop),3)];
  const r=h.map((_,i)=>{const p=Math.max(0,i-22),q=Math.min(h.length-1,i+22);return (h[q]-h[p])/(q-p)*60});d.rate=calm(r,14);
  const gl=calm(d.g,18);d.plan=gl.map((v,i)=>{const p=Math.max(0,i-22),q=Math.min(gl.length-1,i+22);return (gl[q]-gl[p])/(q-p)*60});d.plan=calm(d.plan,14).map((r,i)=>[i,gl[i],r]).filter((_,i)=>i%3===0);
  const whole=a=>a.map((v,i)=>v??a.slice(0,i).reverse().find(x=>x!=null)??d.line[i]);
  if(d.a)d.air=calm(whole(d.a),8);
  if(d.o){const h=calm(whole(d.o),16),r=calm(h.map((_,i)=>{const p=Math.max(0,i-22),q=Math.min(h.length-1,i+22);return (h[q]-h[p])/(q-p)*60}),14);d.own=h.map((v,i)=>[i,v,r[i]]).filter((_,i)=>i%3===0)}
  d.crack=d.ev['1C START'];d.avg=d.crack?Math.round(mean(d.t,d.crack,10)):0}
-const END=Math.ceil(Math.max(...R.map(d=>d.line.length))/120)*120,W2=.45;
-let me=R.length-1,other=-1,t=0,yaw=-24,pitch=15,timer=0;
+const END=Math.ceil(Math.max(...ALL.map(d=>d.line.length))/120)*120,W2=.45;
+const BEANS='#cfa676',AIR='#8fc1f5',ROASTER='#f59a9a',OTHER='#e6e6e6',ink=d=>d.p?BEANS:ROASTER;
+let R=ALL,me=R.length-1,other=-1,t=0,yaw=-24,pitch=15,timer=0;
 const line=(p,c,w=1,x='')=>p.length?`<path d="${p.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" ${x}/>`:'';
 const text=(x,y,s,m='')=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${m}>${s}</text>`;
 const way=(d,n)=>{const o=[];for(let i=0;i<Math.min(n,d.line.length);i+=3)o.push([i,d.line[i],i<d.drop?d.rate[i]:0]);return o};
 // A small name beside each line, at the first place where it covers no other.
-const day=R.every(d=>d.name.slice(0,5)===R[0].name.slice(0,5)),short=d=>d.name.slice(day?6:0,11);
+const short=d=>d.name.slice(R.every(d=>d.name.slice(0,5)===R[0].name.slice(0,5))?6:0,11);
 const names=(at,w,W)=>{
  const d=R[me],used=[],m=['DRY END','1C START'].map(k=>d.ev[k]).concat(d.ev.CHARGE,d.drop-1).filter(v=>v!=null&&v<=t);
  for(const v of m){const a=at([v,d.line[v],d.rate[Math.min(v,d.drop-1)]]),last=v===d.drop-1;used.push(last?[a[0]-8,a[1]-32,a[0]+90,a[1]+8]:[a[0]-95,a[1]-24,a[0]+8,a[1]+8])}
  let o='';
  const put=(p,s,c,places,dy,left)=>{if(p.length<20)return;for(const f of places){const a=at(p[Math.floor((p.length-1)*f)]);for(const y of dy){const l=s.length*6.2,x=left?a[0]-l-7:a[0]+7,b=[x,a[1]+y-10,x+l,a[1]+y+3];
   if(b[2]>W-2||used.some(u=>b[0]<u[2]&&b[2]>u[0]&&b[1]<u[3]&&b[3]>u[1]))continue;used.push(b);o+=`<text x="${b[0].toFixed(1)}" y="${(a[1]+y).toFixed(1)}" class="n" style="fill:${c}">${s}</text>`;return}}};
- put(w.filter(q=>q[0]<d.drop),'this roast','#ddd',[.5,.6,.42,.7],[20,30]);
- if(d.air)put(w.filter(q=>q[0]<d.drop).map(q=>[q[0],d.air[q[0]],q[2]]),'air','#ccc',[.32,.38,.44,.5],[15,-6]);
- if(d.own)put(d.own.filter(q=>q[0]<=t),'roaster','#999',[.8,.7,.9,.6],[-16,-24,-32],true);
+ put(w.filter(q=>q[0]<d.drop),d.p?'beans':'roaster',ink(d),[.5,.6,.42,.7],[20,30]);
+ if(d.air)put(w.filter(q=>q[0]<d.drop).map(q=>[q[0],d.air[q[0]],q[2]]),'air',AIR,[.32,.38,.44,.5],[15,-6]);
+ if(d.own)put(d.own.filter(q=>q[0]<=t),'roaster',ROASTER,[.8,.7,.9,.6],[-16,-24,-32],true);
  put(d.plan,'recipe','#999',[.3,.2,.4,.12,.55],[-8,-18,-28],true);
- if(other>=0)put(way(R[other],9999),short(R[other]),'#e8b08a',[1,.97,.94,.6,.5],[4,16,-10]);
+ if(other>=0)put(way(R[other],9999),short(R[other]),OTHER,[1,.97,.94,.6,.5],[4,16,-10]);
  R.forEach((c,i)=>{if(i!==me&&i!==other)put(way(c,9999),short(c),'#808080',[1,.98,.96,.94,.92,.9],[4,16,-8])});
  return o};
 function draw(){
@@ -84,10 +85,10 @@ function draw(){
  for(let v=250;v<=550;v+=100){const q=P(cx,Y(v),cz);o+=line([q,[q[0]+6,q[1]]],'#666')+text(q[0]+9,q[1]+4,v+'°')}
  o+=line(d.plan.map(at),'#aaa',1.3,'stroke-dasharray="5 4"');
  R.forEach((c,i)=>{if(i!==me&&i!==other)o+=line(way(c,9999).map(at),'#6a6a6a',1.2)});
- if(other>=0){const c=R[other],w=way(c,9999);o+=line(w.map(at),'#e8b08a',1.8);if(c.crack){const a=at([c.crack,c.line[c.crack],c.rate[c.crack]]);o+=`<path d="M${a[0]} ${a[1]-5}l5 5-5 5-5-5z" fill="#000" stroke="#e8b08a"/>`}}
- const w=way(d,t);o+=line(w.filter(q=>q[0]<d.drop).map(floor),'#5a5a5a',1.4)+line(w.map(at),'#fff',2.4);
- if(d.own)o+=line(d.own.filter(q=>q[0]<=t).map(at),'#8a8a8a',1.1);
- if(d.air){const q=w.filter(p=>p[0]<d.drop).map(p=>[p[0],d.air[p[0]],p[2]]);q.forEach((p,i)=>{if(p[0]%60<3)o+=line([at(p),at(w[i])],'#666')});o+=line(q.map(at),'#ccc',1.2);}
+ if(other>=0){const c=R[other],w=way(c,9999);o+=line(w.map(at),OTHER,1.5,'stroke-dasharray="2 3"');if(c.crack){const a=at([c.crack,c.line[c.crack],c.rate[c.crack]]);o+=`<path d="M${a[0]} ${a[1]-5}l5 5-5 5-5-5z" fill="#000" stroke="${OTHER}"/>`}}
+ const w=way(d,t);o+=line(w.filter(q=>q[0]<d.drop).map(floor),'#5a5a5a',1.4)+line(w.map(at),ink(d),2.6);
+ if(d.own)o+=line(d.own.filter(q=>q[0]<=t).map(at),ROASTER,1.5);
+ if(d.air){const q=w.filter(p=>p[0]<d.drop).map(p=>[p[0],d.air[p[0]],p[2]]);q.forEach((p,i)=>{if(p[0]%60<3)o+=line([at(p),at(w[i])],'#666')});o+=line(q.map(at),AIR,1.5);}
  for(const [n,k] of [['Charge','CHARGE'],['Dry end','DRY END'],['First crack','1C START'],['Drop','']]){const v=k?d.ev[k]:d.drop-1;if(v==null||v>t)continue;const q=[v,d.line[v],d.rate[Math.min(v,d.drop-1)]],a=at(q);o+=line([a,floor(q)],'#999',1,'stroke-dasharray="1 4"')+`<path d="M${a[0]} ${a[1]-6}l6 6-6 6-6-6z" fill="#000" stroke="#fff"/>`+(k?text(a[0]-9,a[1]-11,n,'class="w" text-anchor="end"'):text(a[0]+12,a[1]-9,n,'class="w"'))}
  if(t<d.line.length-3&&w.length){const q=at(w[w.length-1]);o+=`<path d="M${q[0]-8} ${q[1]-8}h16v16h-16zM${q[0]} ${q[1]-14}v28M${q[0]-14} ${q[1]}h28" fill="none" stroke="#fff"/>`}
  o+=names(at,w,W);
@@ -98,9 +99,17 @@ $('seek').value=t;
 }
 function stop(){clearInterval(timer);timer=0;$('play').textContent='Play'}
 function choose(i){stop();me=i;if(other===i)other=-1;$('with').value=other;$('which').value=i;$('seek').max=t=R[i].line.length;draw()}
-R.forEach((d,i)=>$('which').prepend(new Option(d.name,i)));$('which').onchange=e=>choose(+e.target.value);
-$('pick').hidden=document.querySelector('.bar2').hidden=R.length<2;
-[{name:'Nothing'},...R].forEach((d,i)=>$('with').add(new Option(d.name,i-1)));
+// Only roasts of one bean are shown together.
+const beans=[...new Map(ALL.map(d=>[d.bean.toLowerCase(),d.bean])).entries()],last=ALL[ALL.length-1].bean.toLowerCase();
+beans.sort((a,b)=>a[1].localeCompare(b[1])).forEach(([k,n])=>$('bean').add(new Option(n||'No bean noted',k)));
+$('bean').value=last;$('bean').hidden=beans.length<2;$('bean').onchange=e=>pick(e.target.value);
+function pick(k){
+ R=ALL.filter(d=>d.bean.toLowerCase()===k);other=-1;$('which').replaceChildren();$('with').replaceChildren();
+ R.forEach((d,i)=>$('which').prepend(new Option(d.name,i)));
+ [{name:'Nothing'},...R].forEach((d,i)=>$('with').add(new Option(d.name,i-1)));
+ document.querySelector('.bar2').hidden=$('which').hidden=R.length<2;$('pick').hidden=beans.length<2&&R.length<2;
+ choose(R.length-1)}
+$('which').onchange=e=>choose(+e.target.value);
 $('with').onchange=e=>{other=+e.target.value;draw()};
 $('seek').oninput=e=>{stop();t=+e.target.value;draw()};
 $('play').onclick=()=>{if(timer)return stop();const n=R[me].line.length;if(t>=n)t=10;$('play').textContent='Pause';timer=setInterval(()=>{t+=3;if(t>=n){t=n;stop()}draw()},60)};
@@ -109,6 +118,6 @@ s.onpointerdown=e=>{from=[e.clientX,e.clientY];s.setPointerCapture(e.pointerId)}
 s.onpointermove=e=>{if(!from)return;yaw+=(e.clientX-from[0])*.5;pitch=Math.min(80,Math.max(5,pitch+(e.clientY-from[1])*.5));from=[e.clientX,e.clientY];draw()};
 s.onpointerup=s.onpointercancel=()=>{from=null};s.ondblclick=()=>{yaw=-24;pitch=15;draw()};
 s.onkeydown=e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key];if(k){e.preventDefault();yaw+=k[0];pitch=Math.min(80,Math.max(5,pitch+k[1]));draw()}};
-choose(R.length-1);new ResizeObserver(draw).observe(s);
+pick(last);new ResizeObserver(draw).observe(s);
 }
 </script></body></html>

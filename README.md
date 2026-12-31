@@ -20,7 +20,7 @@ updated for current systems. See the [changelog](CHANGELOG.md) for what changed.
 - Suggested recipe for a bean and a degree of roast (SR700)
 - Watch and cool from an iPhone or Android phone
 - Second thermometer of your own on a USB port
-- Turning 3D view of the last four roasts of the same recipe, and 3D pages for any
+- Turning 3D view of the last four roasts of the same bean, and 3D pages for any
   browser in `Documents/Openroast/Roasts in 3D`
 - Every roast is saved, and the graph can be saved as an image or CSV
 - Simulated roaster, so you can try it without hardware
